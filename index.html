@@ -188,7 +188,6 @@
     .toggle-item.active { background: var(--accent-dim); border-color: var(--accent); }
     .toggle-item__label { font-size: .8rem; font-weight: 500; color: var(--text-secondary); line-height: 1.3; }
     .toggle-item.active .toggle-item__label { color: var(--accent-hover); }
-    .toggle-item__hint { display: block; font-size: .68rem; font-weight: 400; color: var(--text-muted); }
 
     /* Switch */
     .toggle-switch { position: relative; width: 32px; height: 18px; flex-shrink: 0; }
@@ -495,20 +494,6 @@
               <span class="toggle-switch-track"></span>
             </label>
           </div>
-          <div class="toggle-item" data-toggle="showTravel">
-            <span class="toggle-item__label">Reisebereitschaft<small class="toggle-item__hint">BA liefert keine Daten</small></span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="t-showTravel" />
-              <span class="toggle-switch-track"></span>
-            </label>
-          </div>
-          <div class="toggle-item" data-toggle="showOnCall">
-            <span class="toggle-item__label">Rufbereitschaft<small class="toggle-item__hint">BA liefert keine Daten</small></span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="t-showOnCall" />
-              <span class="toggle-switch-track"></span>
-            </label>
-          </div>
         </div>
       </div>
 
@@ -579,7 +564,8 @@
  *    distanceKm, publishedAt, source, sourceUrl,
  *    description, contractType, employmentTypes,
  *    isTemporaryWork, isRecruiter, isTrainingOrInternship,
- *    shiftWork, nightWeekendWork, travel, onCall
+ *    shiftWork, nightWeekendWork
+ *    (travel/onCall in den Testdaten werden nicht mehr ausgewertet – siehe BACKLOG.md)
  *
  *    Condition-Werte: 'required' | 'not_required' | 'unknown'
  * ====================================================== */
@@ -908,7 +894,6 @@ function mapBAJobToLocalFormat(s, index) {
     isTrainingOrInternship: s.stellenangebotsart === 'AUSBILDUNG' || s.stellenangebotsart === 'PRAKTIKUM_TRAINEE',
     shiftWork: s.arbeitszeitSchichtNachtWochenende === true ? 'required' : (s.arbeitszeitSchichtNachtWochenende === false ? 'not_required' : 'unknown'),
     nightWeekendWork: s.arbeitszeitSchichtNachtWochenende === true ? 'required' : (s.arbeitszeitSchichtNachtWochenende === false ? 'not_required' : 'unknown'),
-    travel: 'unknown', onCall: 'unknown',
   };
 }
 
@@ -929,8 +914,6 @@ const DEFAULTS = Object.freeze({
   //   true             = Alle Jobs inkl. 'required' ANZEIGEN
   showShift:     false,
   showNight:     false,
-  showTravel:    false,
-  showOnCall:    false,
   // Stellenart ausblenden:
   //   false (Standard) = diesen Typ NICHT ausblenden
   //   true             = diesen Typ AUSBLENDEN
@@ -987,8 +970,6 @@ function filterJobs() {
     //     Jobs mit 'not_required' oder 'unknown' bleiben IMMER sichtbar.
     if (!state.showShift  && job.shiftWork         === 'required') return false;
     if (!state.showNight  && job.nightWeekendWork   === 'required') return false;
-    if (!state.showTravel && job.travel             === 'required') return false;
-    if (!state.showOnCall && job.onCall             === 'required') return false;
 
     // — Stellenart ausblenden —
     // BA-Jobs: Zeitarbeit wird serverseitig gefiltert; Namens-Heuristik blendet nie aus.
@@ -1017,8 +998,6 @@ function getActiveChips() {
 
   // Arbeitsbedingungen — Chip erscheint wenn Toggle AUS (Bedingung wird ausgeblendet)
   if (!state.showShift)  chips.push({ key: 'showShift',  label: 'Keine Schicht-/Nacht-/Wochenendarbeit' });
-  if (!state.showTravel) chips.push({ key: 'showTravel', label: 'Keine Reisebereitschaft' });
-  if (!state.showOnCall) chips.push({ key: 'showOnCall', label: 'Keine Rufbereitschaft' });
 
   // Stellenart ausblenden — Chip erscheint wenn Toggle AN
   if (state.hideTemp)      chips.push({ key: 'hideTemp',      label: 'Zeitarbeit ausgeblendet' });
@@ -1058,14 +1037,6 @@ function removeChip(key) {
     case 'showNight':
       state.showNight = true;
       syncToggleUI('showNight', true);
-      break;
-    case 'showTravel':
-      state.showTravel = true;
-      syncToggleUI('showTravel', true);
-      break;
-    case 'showOnCall':
-      state.showOnCall = true;
-      syncToggleUI('showOnCall', true);
       break;
     // Stellenart-Filter aufheben = Toggle auf AUS setzen
     case 'hideTemp':
@@ -1124,12 +1095,6 @@ function buildTags(job) {
 
   // Nacht/Wochenende
   if (job.nightWeekendWork === 'required') tags.push({ css: 'tag--cond-req', text: 'Nacht- & Wochenendarbeit' });
-
-  // Reisebereitschaft
-  if (job.travel === 'required') tags.push({ css: 'tag--cond-req', text: 'Reisebereitschaft erforderlich' });
-
-  // Rufbereitschaft
-  if (job.onCall === 'required') tags.push({ css: 'tag--cond-req', text: 'Rufbereitschaft erforderlich' });
 
   return tags;
 }
@@ -1418,8 +1383,6 @@ bindToggle('partTime', 'partTime', true, false);
 // Arbeitsbedingungen (Toggle AN = Bedingung akzeptiert = show required)
 // Schicht und Nacht/Wochenende sind bei der BA ein gemeinsames Feld -> ein Schalter steuert beide
 bindToggle('showShift',  'showShift',  true, false, ['showNight']);
-bindToggle('showTravel', 'showTravel', true, false);
-bindToggle('showOnCall', 'showOnCall', true, false);
 
 // Stellenart ausblenden (Toggle AN = Typ ausblenden)
 bindToggle('hideTemp',      'hideTemp',      true, false);
@@ -1459,7 +1422,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
   syncToggleUI('partTime', DEFAULTS.partTime);
 
   // Arbeitsbedingungen (alle zurück auf Standard = false = AUS)
-  ['showShift','showNight','showTravel','showOnCall'].forEach(k => syncToggleUI(k, DEFAULTS[k]));
+  ['showShift','showNight'].forEach(k => syncToggleUI(k, DEFAULTS[k]));
 
   // Stellenart (alle zurück auf Standard = false = AUS)
   ['hideTemp','hideRecruiter','hideTraining'].forEach(k => syncToggleUI(k, DEFAULTS[k]));

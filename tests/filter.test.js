@@ -12,7 +12,7 @@ function run(jobs, overrides = {}) {
   return app.filterJobs();
 }
 // Schicht/Nacht-Filter ausschalten, damit nur der getestete Filter wirkt
-const open = { showShift: true, showNight: true, showTravel: true, showOnCall: true };
+const open = { showShift: true, showNight: true };
 const make = (extra) => ({ ...fixture().ergebnisliste[1], ...extra });
 const map = (extra) => app.mapBAJobToLocalFormat(make(extra), 0);
 

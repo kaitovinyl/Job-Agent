@@ -142,8 +142,9 @@ test('[simuliert] UI: Chip "Keine Schicht-/Nacht-/Wochenendarbeit" erscheint ein
   assert.equal((await chips()).filter(c => /Schicht|Nacht/.test(c)).length, 0);
 });
 
-test('[simuliert] UI: Reise-/Rufbereitschaft tragen den Hinweis "BA liefert keine Daten"', { skip }, async t => {
+test('[simuliert] UI: Reise-/Rufbereitschaft sind entfernt (Schalter und Chips)', { skip }, async t => {
   const s = await session(t);
-  const hints = await s.page.evaluate(() => [...document.querySelectorAll('.toggle-item__hint')].map(e => e.closest('.toggle-item').dataset.toggle));
-  assert.deepEqual(hints.sort(), ['showOnCall', 'showTravel']);
+  await s.search();
+  assert.equal(await s.page.locator('[data-toggle="showTravel"], [data-toggle="showOnCall"]').count(), 0);
+  assert.doesNotMatch(await s.page.evaluate(() => document.body.innerText), /Reisebereitschaft|Rufbereitschaft/);
 });

@@ -1,0 +1,36 @@
+---
+name: job-agent-arbeitsweise
+description: Arbeits- und Antwortregeln für das Projekt Job-Agent (Antwortformat, Tests, Git-Push, Backlog). Bei jeder Arbeit in diesem Repository anwenden.
+---
+
+# Job-Agent: Arbeitsweise
+
+Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. Antworten auf Deutsch.
+
+## Antwortformat
+- **Nach Wichtigkeit sortieren:** Zuerst Ergebnis, Entscheidung oder Fehler und die nächste Handlung.
+  Danach Details. Der Nutzer soll nur den Anfang lesen müssen, um zu wissen, was zu tun ist.
+- **Kompakt und eindeutig:** Kurze Sätze, Tabellen für Ergebnisse, keine Wiederholungen, keine Füllsätze.
+- **Aufgaben benennen:** Jede Aufgabe oder jeden Schritt mit prägnantem Namen und einer kurzen
+  Beschreibung nennen, nie nur mit Buchstaben (nicht „F", sondern „F: BA-Gesamtzahl anzeigen").
+- Am Ende eines Arbeitsschritts: was erledigt ist, was offen ist, ob der Nutzer testen muss, nächste Handlung.
+
+## Arbeitsweise
+- Kritisch sein: eigene Aussagen und Ergebnisse vor der Ausgabe prüfen. Nichts behaupten, was nicht
+  getestet ist. Nicht Geprüftes ausdrücklich als „nicht geprüft" nennen.
+- Erst untersuchen, dann nur das Notwendige ändern. Keine Refactorings, kein Redesign ohne triftigen Grund.
+- Bestehende Architektur beibehalten (einzelne `index.html`, Vercel-Funktionen in `api/`, keine Frameworks).
+
+## Tests
+- Nach jeder Codeänderung `node tests/run.js` ausführen, Fehler selbst beheben, erneut testen.
+- Am Ende eine kurze Tabelle mit PASS / FAIL / NICHT TESTBAR / OFFEN ausgeben.
+- Immer unterscheiden: **simuliert**, **lokal**, **live**. Keine Testergebnisse erfinden.
+
+## Git
+- Lokal committen mit klarer Commit-Message. **Pushen nur nach ausdrücklicher Bestätigung** des Nutzers
+  („Push"), auch wenn ein Stop-Hook das Pushen verlangt.
+- Entwicklungsbranch: `claude/job-agent-takeover-cjx7sj`.
+
+## Backlog
+- `BACKLOG.md` im Repo pflegen. Beim Anbinden neuer Job-Plattformen die Einträge prüfen und dem Nutzer
+  anmerken, wenn eine Plattform etwas anbietet, das dort als offen steht (z. B. Reise-/Rufbereitschaft).

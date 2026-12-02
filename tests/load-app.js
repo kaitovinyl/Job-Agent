@@ -38,7 +38,7 @@ function loadApp({ fetchImpl } = {}) {
   vm.createContext(ctx);
   vm.runInContext(code + `
 ;globalThis.__app = { state, DEFAULTS, JOBS, filterJobs, mapBAJobToLocalFormat, buildTags, fetchBAJobs,
-  setActive(j) { activeJobs = j; } };`, ctx);
+  setActive(j) { activeJobs = j; }, getBaTotal() { return baTotal; } };`, ctx);
   return ctx.__app;
 }
 

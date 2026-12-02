@@ -188,6 +188,7 @@
     .toggle-item.active { background: var(--accent-dim); border-color: var(--accent); }
     .toggle-item__label { font-size: .8rem; font-weight: 500; color: var(--text-secondary); line-height: 1.3; }
     .toggle-item.active .toggle-item__label { color: var(--accent-hover); }
+    .toggle-item__hint { display: block; font-size: .68rem; font-weight: 400; color: var(--text-muted); }
 
     /* Switch */
     .toggle-switch { position: relative; width: 32px; height: 18px; flex-shrink: 0; }
@@ -488,28 +489,21 @@
         <p class="filter-section__title">Arbeitsbedingungen anzeigen</p>
         <div class="toggle-grid">
           <div class="toggle-item" data-toggle="showShift">
-            <span class="toggle-item__label">Schichtarbeit</span>
+            <span class="toggle-item__label">Schicht, Nacht &amp; Wochenende</span>
             <label class="toggle-switch">
               <input type="checkbox" id="t-showShift" />
               <span class="toggle-switch-track"></span>
             </label>
           </div>
-          <div class="toggle-item" data-toggle="showNight">
-            <span class="toggle-item__label">Nacht &amp; Wochenende</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="t-showNight" />
-              <span class="toggle-switch-track"></span>
-            </label>
-          </div>
           <div class="toggle-item" data-toggle="showTravel">
-            <span class="toggle-item__label">Reisebereitschaft</span>
+            <span class="toggle-item__label">Reisebereitschaft<small class="toggle-item__hint">BA liefert keine Daten</small></span>
             <label class="toggle-switch">
               <input type="checkbox" id="t-showTravel" />
               <span class="toggle-switch-track"></span>
             </label>
           </div>
           <div class="toggle-item" data-toggle="showOnCall">
-            <span class="toggle-item__label">Rufbereitschaft</span>
+            <span class="toggle-item__label">Rufbereitschaft<small class="toggle-item__hint">BA liefert keine Daten</small></span>
             <label class="toggle-switch">
               <input type="checkbox" id="t-showOnCall" />
               <span class="toggle-switch-track"></span>
@@ -833,6 +827,7 @@ const JOBS = [
 // Aktuell angezeigte Jobliste (Testdaten oder echte BA-Ergebnisse).
 // JOBS selbst bleibt unverändert als Fallback-Quelle erhalten.
 let activeJobs = JOBS;
+let baTotal = null;   // Gesamtzahl der BA-Treffer (maxErgebnisse) der letzten echten Suche
 
 /* ======================================================
  * 1b. BA-JOBSUCHE-API (optionaler Testmodus)
@@ -868,6 +863,7 @@ async function fetchBAJobs(query, location, radius, hideTemp) {
 
   const data = await res.json();
   const stellen = Array.isArray(data.ergebnisliste) ? data.ergebnisliste : [];
+  baTotal = (typeof data.maxErgebnisse === 'number') ? data.maxErgebnisse : null;
 
   return stellen.map(mapBAJobToLocalFormat);
 }
@@ -1020,8 +1016,7 @@ function getActiveChips() {
   if (!state.fullTime &&  state.partTime) chips.push({ key: 'pt-only',  label: 'Nur Teilzeit' });
 
   // Arbeitsbedingungen — Chip erscheint wenn Toggle AUS (Bedingung wird ausgeblendet)
-  if (!state.showShift)  chips.push({ key: 'showShift',  label: 'Keine Schichtarbeit' });
-  if (!state.showNight)  chips.push({ key: 'showNight',  label: 'Kein Nacht-/Wochenenddienst' });
+  if (!state.showShift)  chips.push({ key: 'showShift',  label: 'Keine Schicht-/Nacht-/Wochenendarbeit' });
   if (!state.showTravel) chips.push({ key: 'showTravel', label: 'Keine Reisebereitschaft' });
   if (!state.showOnCall) chips.push({ key: 'showOnCall', label: 'Keine Rufbereitschaft' });
 
@@ -1057,6 +1052,7 @@ function removeChip(key) {
     // Bedingungsfilter aufheben = Toggle auf AN setzen (Bedingung akzeptiert)
     case 'showShift':
       state.showShift = true;
+      state.showNight = true;   // gekoppelt mit Schichtarbeit
       syncToggleUI('showShift', true);
       break;
     case 'showNight':
@@ -1229,7 +1225,12 @@ function renderResults() {
   const hidden     = total - found.length;
 
   // Statistik-Zeile
-  statsEl.innerHTML = `
+  const baTotalHtml = (state.dataSource === 'real' && baTotal !== null) ? `
+    <span class="stat-item">
+      <span class="stat-dot stat-dot--total"></span>
+      <span class="stat-value">${baTotal}</span>&nbsp;BA-Treffer gesamt
+    </span>` : '';
+  statsEl.innerHTML = baTotalHtml + `
     <span class="stat-item">
       <span class="stat-dot stat-dot--total"></span>
       <span class="stat-value">${total}</span>&nbsp;Stellen geprüft
@@ -1363,13 +1364,14 @@ function syncToggleUI(key, value) {
  *     onValue:   state-Wert wenn Checkbox checked
  *     offValue:  state-Wert wenn Checkbox unchecked
  * ====================================================== */
-function bindToggle(toggleKey, stateKey, onValue, offValue) {
+function bindToggle(toggleKey, stateKey, onValue, offValue, alsoStateKeys = []) {
   const item = document.querySelector(`[data-toggle="${toggleKey}"]`);
   const cb   = document.getElementById('t-' + toggleKey);
   if (!item || !cb) return;
 
   const apply = (checked) => {
     state[stateKey] = checked ? onValue : offValue;
+    alsoStateKeys.forEach(k => { state[k] = state[stateKey]; }); // gekoppelte Zustände (z. B. Schicht + Nacht)
     item.classList.toggle('active', checked);
     update();
   };
@@ -1414,8 +1416,8 @@ bindToggle('fullTime', 'fullTime', true, false);
 bindToggle('partTime', 'partTime', true, false);
 
 // Arbeitsbedingungen (Toggle AN = Bedingung akzeptiert = show required)
-bindToggle('showShift',  'showShift',  true, false);
-bindToggle('showNight',  'showNight',  true, false);
+// Schicht und Nacht/Wochenende sind bei der BA ein gemeinsames Feld -> ein Schalter steuert beide
+bindToggle('showShift',  'showShift',  true, false, ['showNight']);
 bindToggle('showTravel', 'showTravel', true, false);
 bindToggle('showOnCall', 'showOnCall', true, false);
 
@@ -1492,6 +1494,7 @@ async function triggerSearch() {
     // → unverändert auf die vorhandenen 14 Testjobs zurückfallen.
     console.warn('BA-Jobsuche-API nicht erreichbar, verwende Testdaten:', err);
     activeJobs = JOBS;
+    baTotal = null;
     state.dataSource = 'test';
     lastSearch = null;
   }

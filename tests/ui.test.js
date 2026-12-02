@@ -30,7 +30,8 @@ async function session(t) {
     // Simulation der BA: zeitarbeit=false entfernt die Agenturen der Beispieldatei
     const list = fixture().ergebnisliste.filter(j =>
       u.searchParams.get('zeitarbeit') !== 'false' || !/Randstad|Walter/.test(j.firma));
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ergebnisliste: list }) });
+    const maxErgebnisse = u.searchParams.get('zeitarbeit') === 'false' ? 162 : 574;
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ergebnisliste: list, maxErgebnisse }) });
   });
   t.after(async () => { await browser.close(); srv.close(); });
   await page.goto(`http://localhost:${srv.address().port}/`);
@@ -41,7 +42,7 @@ async function session(t) {
   };
   s.toggle = async k => { await page.click(TOGGLE(k)); await page.waitForTimeout(1000); };
   // Schicht-/Nacht-Filter öffnen, damit alle 3 Beispieljobs sichtbar sind
-  s.openConditions = async () => { for (const k of ['showShift', 'showNight']) await page.click(TOGGLE(k)); };
+  s.openConditions = async () => { await page.click(TOGGLE('showShift')); };
   s.checked = k => page.evaluate(id => document.getElementById(id).checked, 't-' + k);
   return s;
 }
@@ -110,4 +111,39 @@ test('[simuliert] UI: Suche schlägt fehl -> Fallback auf Testdaten, Schalter l�
   assert.equal(s.reqs.length, 1);
   await s.toggle('hideTemp');
   assert.equal(s.reqs.length, 1);
+});
+
+test('[simuliert] UI: BA-Gesamtzahl wird angezeigt und ändert sich mit dem Zeitarbeitsfilter', { skip }, async t => {
+  const s = await session(t);
+  await s.search();
+  assert.match(await s.text(), /574\s+BA-Treffer gesamt/);
+  await s.toggle('hideTemp');
+  assert.match(await s.text(), /162\s+BA-Treffer gesamt/);
+});
+
+test('[simuliert] UI: Ein Schalter für Schicht-/Nacht-/Wochenendarbeit (kein separater Nacht-Schalter)', { skip }, async t => {
+  const s = await session(t);
+  await s.search();
+  assert.equal(await s.page.locator('[data-toggle="showNight"]').count(), 0);
+  assert.doesNotMatch(await s.text(), /Walter-Fach-Kraft/);   // Schicht-Job standardmäßig ausgeblendet
+  await s.toggle('showShift');                                // ein Tipp genügt
+  assert.match(await s.text(), /Walter-Fach-Kraft/);
+  await s.toggle('showShift');
+  assert.doesNotMatch(await s.text(), /Walter-Fach-Kraft/);
+});
+
+test('[simuliert] UI: Chip "Keine Schicht-/Nacht-/Wochenendarbeit" erscheint einmal, × hebt den Filter auf', { skip }, async t => {
+  const s = await session(t);
+  await s.search();
+  const chips = () => s.page.evaluate(() => [...document.querySelectorAll('#results-chips .chip')].map(c => c.innerText.replace('×', '').trim()));
+  assert.equal((await chips()).filter(c => /Schicht|Nacht/.test(c)).length, 1);
+  await s.page.click('.chip__remove[data-key="showShift"]'); await s.page.waitForTimeout(500);
+  assert.match(await s.text(), /Walter-Fach-Kraft/);
+  assert.equal((await chips()).filter(c => /Schicht|Nacht/.test(c)).length, 0);
+});
+
+test('[simuliert] UI: Reise-/Rufbereitschaft tragen den Hinweis "BA liefert keine Daten"', { skip }, async t => {
+  const s = await session(t);
+  const hints = await s.page.evaluate(() => [...document.querySelectorAll('.toggle-item__hint')].map(e => e.closest('.toggle-item').dataset.toggle));
+  assert.deepEqual(hints.sort(), ['showOnCall', 'showTravel']);
 });

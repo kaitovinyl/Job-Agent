@@ -94,3 +94,14 @@ test('[lokal] Befristung: "Nur befristet" zeigt weiterhin nur eindeutig befriste
   const js = ['UNBEFRISTET', 'BEFRISTET', 'KEINE_ANGABE'].map(v => map({ vertragsdauer: v }));
   assert.deepEqual(run(js, { ...open, contract: 'fixed_term' }).map(j => j.contractType), ['fixed_term']);
 });
+
+test('[lokal] BA-Gesamtzahl: fetchBAJobs merkt maxErgebnisse, Testdaten-Fallback hat keine', async () => {
+  const body = { ergebnisliste: fixture().ergebnisliste, maxErgebnisse: 347 };
+  const a = loadApp({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => body }) });
+  assert.equal(a.getBaTotal(), null);
+  await a.fetchBAJobs('x', 'y', 10, false);
+  assert.equal(a.getBaTotal(), 347);
+  const b = loadApp({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ergebnisliste: [] }) }) });
+  await b.fetchBAJobs('x', 'y', 10, false);
+  assert.equal(b.getBaTotal(), null);
+});

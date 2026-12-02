@@ -880,10 +880,12 @@ function mapBAJobToLocalFormat(s, index) {
   const lok         = Array.isArray(s.stellenlokationen) ? s.stellenlokationen[0] : s.stellenlokationen;
   const ort         = (lok && lok.adresse && lok.adresse.ort) || (lok && lok.ort) || 'Ort unbekannt';
   const entfernung   = (typeof s.entfernung === 'number') ? s.entfernung : 0;
-  const link         = s.externeUrl || (s.referenznummer ? `https://www.arbeitsagentur.de/jobsuche/jobdetail/${s.referenznummer}` : 'https://www.arbeitsagentur.de/jobsuche/');
+  const extUrl       = (typeof s.externeURL === 'string' && /^https?:\/\//i.test(s.externeURL)) ? s.externeURL : null;
+  const link         = extUrl || (s.referenznummer ? `https://www.arbeitsagentur.de/jobsuche/jobdetail/${s.referenznummer}` : 'https://www.arbeitsagentur.de/jobsuche/');
   const empTypes = [];
   if (s.arbeitszeitVollzeit === true) empTypes.push('full_time');
-  if (s.arbeitszeitTeilzeit === true) empTypes.push('part_time');
+  if (s.arbeitszeitTeilzeitVormittag === true || s.arbeitszeitTeilzeitNachmittag === true ||
+      s.arbeitszeitTeilzeitAbend === true || s.arbeitszeitTeilzeitFlexibel === true) empTypes.push('part_time');
   if (empTypes.length === 0) empTypes.push('full_time', 'part_time');
 
   return {
@@ -903,6 +905,7 @@ function mapBAJobToLocalFormat(s, index) {
     employmentTypes: empTypes,
     // Nur Kennzeichnung (Heuristik nach Firmenname) – blendet NICHT aus.
     // Ausblenden erfolgt serverseitig über zeitarbeit=false (siehe fetchBAJobs).
+    fromBA: true,            // Ort/Umkreis wurde bereits von der BA geprüft
     tempIsHeuristic: true,
     isTemporaryWork: /(personal|personaldienstleistung|personalservice|zeitarbeit|leiharbeit|randstad|adecco|walter-fach-kraft|manpower|dekra)/i.test(s.firma || ''),
     isRecruiter: /(personalberatung|personalvermittlung|personalvermittler|recruiting|recruitment|headhunter|headhunting|executive search|hays|michael page|page personnel|robert half|amadeus fire|kienbaum)/i.test(s.firma || ''),
@@ -959,7 +962,8 @@ function filterJobs() {
     }
 
     // — Ort: Nur filtern wenn das Ortsfeld nicht leer ist —
-    if (hasLoc && !job.location.toLowerCase().includes(locQ)) {
+    //   BA-Jobs: nicht lokal prüfen, die BA hat den Umkreis schon berücksichtigt (z. B. Gilching bei München).
+    if (hasLoc && !job.fromBA && !job.location.toLowerCase().includes(locQ)) {
       return false;
     }
 
@@ -969,7 +973,8 @@ function filterJobs() {
     }
 
     // — Vertragsart —
-    if (state.contract === 'permanent'  && job.contractType !== 'permanent')  return false;
+    //   'Nur unbefristet': nur eindeutig befristete ausblenden; 'unknown' (KEINE_ANGABE) bleibt sichtbar.
+    if (state.contract === 'permanent'  && job.contractType === 'fixed_term') return false;
     if (state.contract === 'fixed_term' && job.contractType !== 'fixed_term') return false;
 
     // — Arbeitszeit: Mind. eine gewählte Zeit muss passen —

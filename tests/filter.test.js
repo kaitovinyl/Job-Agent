@@ -52,7 +52,7 @@ test('[lokal] Befristung: "Nur unbefristet" zeigt UNBEFRISTET', () => {
   assert.deepEqual(run(js, { ...open, contract: 'permanent' }).map(j => j.contractType), ['permanent']);
 });
 
-test('[lokal] Befristung: "Nur unbefristet" lässt KEINE_ANGABE sichtbar (Entscheidung C)', { todo: 'Schritt C' }, () => {
+test('[lokal] Befristung: "Nur unbefristet" lässt KEINE_ANGABE sichtbar (Entscheidung C)', () => {
   const js = ['UNBEFRISTET', 'BEFRISTET', 'KEINE_ANGABE'].map(v => map({ vertragsdauer: v }));
   const r = run(js, { ...open, contract: 'permanent' });
   assert.deepEqual(r.map(j => j.contractType).sort(), ['permanent', 'unknown']);
@@ -65,7 +65,7 @@ test('[lokal] Vollzeit/Teilzeit-Filter', () => {
   assert.deepEqual(run([ft, pt], { ...open, fullTime: false }).map(j => j.employmentTypes[0]), ['part_time']);
 });
 
-test('[lokal] Teilzeit-Job aus BA-Daten erscheint bei "nur Vollzeit" nicht', { todo: 'Schritt D' }, () => {
+test('[lokal] Teilzeit-Job aus BA-Daten erscheint bei "nur Vollzeit" nicht', () => {
   const pt = map({ arbeitszeitVollzeit: false, arbeitszeitTeilzeitVormittag: true });
   assert.equal(run([pt], { ...open, partTime: false }).length, 0);
 });
@@ -75,7 +75,7 @@ test('[lokal] Radius: Treffer jenseits des Radius werden ausgeblendet (Ort geset
   assert.equal(run([near, far], { ...open, location: 'München', radius: 10 }).length, 1);
 });
 
-test('[lokal] Ortsfilter: BA-Umkreistreffer aus Nachbarort (z. B. Gilching bei Suche München) bleibt sichtbar', { todo: 'Schritt D' }, () => {
+test('[lokal] Ortsfilter: BA-Umkreistreffer aus Nachbarort (z. B. Gilching bei Suche München) bleibt sichtbar', () => {
   const gil = map({ stellenlokationen: [{ adresse: { ort: 'Gilching' } }], entfernung: 15 });
   assert.equal(run([gil], { ...open, location: 'München', radius: 25 }).length, 1);
 });
@@ -83,4 +83,14 @@ test('[lokal] Ortsfilter: BA-Umkreistreffer aus Nachbarort (z. B. Gilching bei S
 test('[lokal] Schicht-/Nachtarbeit: required wird standardmäßig ausgeblendet, unknown bleibt sichtbar', () => {
   const r = run(baJobs(), {});
   assert.deepEqual(r.map(j => j.shiftWork).sort(), ['not_required', 'unknown']);
+});
+
+test('[lokal] Ortsfilter: Testjobs (nicht BA) werden weiterhin nach Ortsnamen gefiltert', () => {
+  const r = run(app.JOBS, { ...open, location: 'Augsburg', radius: 200 });
+  assert.ok(r.length > 0 && r.every(j => j.location.toLowerCase().includes('augsburg')));
+});
+
+test('[lokal] Befristung: "Nur befristet" zeigt weiterhin nur eindeutig befristete', () => {
+  const js = ['UNBEFRISTET', 'BEFRISTET', 'KEINE_ANGABE'].map(v => map({ vertragsdauer: v }));
+  assert.deepEqual(run(js, { ...open, contract: 'fixed_term' }).map(j => j.contractType), ['fixed_term']);
 });

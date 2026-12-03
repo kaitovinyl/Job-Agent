@@ -27,9 +27,11 @@ Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. 
 - Immer unterscheiden: **simuliert**, **lokal**, **live**. Keine Testergebnisse erfinden.
 
 ## Git
-- Lokal committen mit klarer Commit-Message. **Pushen nur nach ausdrücklicher Bestätigung** des Nutzers
-  („Push"), auch wenn ein Stop-Hook das Pushen verlangt.
-- Entwicklungsbranch: `claude/job-agent-takeover-cjx7sj`.
+- Nach jeder fertigen Änderung (Tests grün) lokal committen und **direkt pushen**. Der Nutzer hat das
+  dauerhaft freigegeben, Rückfragen sind nicht nötig. Auch wenn ein Stop-Hook zum Pushen auffordert, gilt diese Regel.
+- Nur auf den Entwicklungsbranch `claude/job-agent-takeover-cjx7sj` pushen. Nicht auf `main`, keine Pull Requests
+  oder Merges ohne ausdrückliche Anweisung. Nie force-pushen.
+- Nach dem Push prüfen, dass der Remote-Hash dem lokalen entspricht, und dem Nutzer den Hash nennen.
 
 ## Backlog
 - `BACKLOG.md` im Repo pflegen. Beim Anbinden neuer Job-Plattformen die Einträge prüfen und dem Nutzer

@@ -342,7 +342,9 @@
     .btn-outline:hover { background: var(--bg-hover); border-color: #353548; color: var(--text-primary); }
 
     /* Mehr anzeigen */
-    .show-more-row { text-align: center; margin-top: var(--space-md); }
+    .show-more-row { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-sm); margin-top: var(--space-md); }
+    .show-more-row .btn-show-more { flex: 1 1 140px; max-width: 100%; padding: 10px 12px; }
+    .show-more-info { flex: 1 1 100%; text-align: center; font-size: .8125rem; color: var(--text-muted); }
     .btn-show-more {
       background: none; border: 1px solid var(--border); border-radius: var(--radius-md);
       padding: 10px 24px; color: var(--text-secondary); font-size: .875rem;
@@ -843,7 +845,9 @@ let baTotal = null;   // Gesamtzahl der BA-Treffer (maxErgebnisse) der letzten e
 const BA_API_URL = '/api/ba-jobs'; // Vercel-Proxy – ruft BA-API serverseitig auf (kein CORS)
 const BA_API_KEY = 'jobboerse-jobsuche'; // öffentlicher Demo-Key der BA, wird nirgends gespeichert
 
-const BA_PAGE_SIZE = 100;  // Stellen pro BA-Anfrage (Proxy erlaubt maximal 100)
+const BA_PAGE_SIZE = 100;       // Stellen pro BA-Anfrage (Proxy erlaubt maximal 100)
+const BA_MAX_RESULTS = 10000;   // harte Grenze der BA pro Suche (Seite 101 -> HTTP 400 "Ergebnismenge überschritten")
+const BA_LOAD_ALL_CAP = 1000;   // "Alle laden" holt höchstens so viele Stellen (ca. 10 Anfragen, ~1,5 MB)
 
 async function fetchBAJobs(query, location, radius, hideTemp, page = 1) {
   const params = new URLSearchParams();
@@ -1271,17 +1275,29 @@ function renderResults() {
     badge.classList.remove('visible');
   }
 
-  // Knopf "Weitere Stellen von der BA laden" (nur bei echten BA-Ergebnissen und wenn noch welche fehlen)
-  const canLoadMore = state.dataSource === 'real' && baTotal !== null && lastSearch && activeJobs.length < baTotal;
-  const loadMoreHtml = canLoadMore ? `
+  // BA-Nachladen (nur bei echten BA-Ergebnissen und wenn noch Stellen fehlen)
+  const baTarget = Math.min(baTotal ?? 0, BA_MAX_RESULTS);
+  const baRemaining = baTarget - activeJobs.length;
+  const canLoadMore = state.dataSource === 'real' && baTotal !== null && lastSearch && baRemaining > 0 &&
+                      lastSearch.page < BA_MAX_RESULTS / BA_PAGE_SIZE;
+  let loadMoreHtml = '';
+  if (canLoadMore) {
+    const nextCount = Math.min(BA_PAGE_SIZE, baRemaining);
+    const allCount  = Math.min(baRemaining, BA_LOAD_ALL_CAP - activeJobs.length);
+    const info = `${activeJobs.length} von ${baTotal} BA-Treffern geladen` +
+      (baTotal > BA_MAX_RESULTS ? ` (die BA liefert höchstens ${BA_MAX_RESULTS} pro Suche – Suche eingrenzen)` : '');
+    loadMoreHtml = `
       <div class="show-more-row">
-        <button class="btn-show-more" id="btn-load-more">
-          Weitere Stellen von der BA laden (${activeJobs.length} von ${baTotal} geladen)
-        </button>
-      </div>` : '';
+        <div class="show-more-info">${info}</div>
+        <button class="btn-show-more" id="btn-load-more">${allCount > nextCount ? 'Nächste ' + nextCount : 'Restliche ' + nextCount} laden</button>
+        ${allCount > nextCount ? `<button class="btn-show-more" id="btn-load-all">${allCount === baRemaining ? 'Alle ' + allCount : 'Bis ' + BA_LOAD_ALL_CAP + ' Stellen'} laden</button>` : ''}
+      </div>`;
+  }
   const bindLoadMore = () => {
-    const b = document.getElementById('btn-load-more');
-    if (b) b.addEventListener('click', loadMoreFromBA);
+    const one = document.getElementById('btn-load-more');
+    if (one) one.addEventListener('click', () => loadMoreFromBA(false));
+    const all = document.getElementById('btn-load-all');
+    if (all) all.addEventListener('click', () => loadMoreFromBA(true));
   };
 
   // Keine Treffer
@@ -1302,16 +1318,24 @@ function renderResults() {
 
   if (found.length > state.visibleCount) {
     const rest = found.length - state.visibleCount;
+    const step = Math.min(5, rest);
     html += `
       <div class="show-more-row">
-        <button class="btn-show-more" id="btn-show-more">
-          Weitere ${rest} ${rest === 1 ? 'Stelle' : 'Stellen'} anzeigen
-        </button>
+        <button class="btn-show-more" id="btn-show-more">Weitere ${step} anzeigen</button>
+        ${rest > step ? `<button class="btn-show-more" id="btn-show-all">Alle ${found.length} anzeigen</button>` : ''}
       </div>`;
   }
 
   cardsEl.innerHTML = html + loadMoreHtml;
   bindLoadMore();
+
+  const allBtn = document.getElementById('btn-show-all');
+  if (allBtn) {
+    allBtn.addEventListener('click', () => {
+      state.visibleCount = found.length;
+      renderResults();
+    });
+  }
 
   const moreBtn = document.getElementById('btn-show-more');
   if (moreBtn) {
@@ -1357,24 +1381,31 @@ async function refetchForTemp() {
   update();
 }
 
-// Lädt die nächste BA-Seite mit denselben Suchparametern und hängt sie an (ohne doppelte Stellen).
-async function loadMoreFromBA() {
+// Lädt BA-Seiten mit denselben Suchparametern und hängt sie an (ohne doppelte Stellen).
+//   all=false: genau die nächste Seite; all=true: alle weiteren bis BA_LOAD_ALL_CAP bzw. Ende.
+async function loadMoreFromBA(all = false) {
   if (loadingMore || tempRefetching || !lastSearch) return;
   loadingMore = true;
   const gen = dataGen;
-  const next = lastSearch.page + 1;
-  const btn = document.getElementById('btn-load-more');
-  if (btn) { btn.disabled = true; btn.textContent = 'Lade …'; }
+  const target = Math.min(baTotal ?? 0, BA_MAX_RESULTS);
+  const stopAt = all ? Math.min(target, BA_LOAD_ALL_CAP) : target;
+  const btn = document.getElementById(all ? 'btn-load-all' : 'btn-load-more');
+  if (btn) btn.disabled = true;
   try {
-    const more = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, lastSearch.hideTemp, next);
-    if (gen === dataGen) {   // sonst wurde inzwischen neu gesucht -> Antwort verwerfen
+    do {
+      const next = lastSearch.page + 1;
+      if (next > BA_MAX_RESULTS / BA_PAGE_SIZE) break;          // BA liefert darüber hinaus nichts
+      if (btn) btn.textContent = `Lade … ${activeJobs.length} von ${all ? stopAt : target}`;
+      const more = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, lastSearch.hideTemp, next);
+      if (gen !== dataGen) break;    // inzwischen neu gesucht -> Antwort verwerfen
       const known = new Set(activeJobs.map(j => j.id));
       activeJobs = activeJobs.concat(more.filter(j => !known.has(j.id)));
       lastSearch.page = next;
-    }
+      if (more.length === 0) break;
+    } while (all && activeJobs.length < stopAt);
   } catch (err) {
     console.warn('Nachladen von der BA fehlgeschlagen:', err);
-    alert('Weitere Stellen konnten nicht geladen werden (BA nicht erreichbar). Bitte erneut versuchen.');
+    alert('Weitere Stellen konnten nicht geladen werden (BA nicht erreichbar). Bereits geladene Stellen bleiben erhalten.');
   } finally {
     loadingMore = false;
   }

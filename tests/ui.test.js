@@ -29,6 +29,12 @@ async function session(t) {
     if (s.mode === 'fail') return route.fulfill({ status: 502, body: '{}' });
     // Simulation der BA: zeitarbeit=false entfernt die Agenturen der Beispieldatei
     const pageNo = Number(u.searchParams.get('page') || 1);
+    if (s.failFromPage && pageNo >= s.failFromPage) return route.fulfill({ status: 502, body: '{}' });
+    if (s.bulk) {   // Massendaten: 100 Stellen pro Seite, insgesamt s.bulk Stellen
+      const start = (pageNo - 1) * 100, n = Math.max(0, Math.min(100, s.bulk - start));
+      const jobs = Array.from({ length: n }, (_, i) => ({ ...fixture().ergebnisliste[1], referenznummer: `B-${start + i}`, stellenangebotsTitel: `Industriemechaniker ${start + i} (m/w/d)` }));
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ergebnisliste: jobs, maxErgebnisse: s.bulk }) });
+    }
     const list = fixture().ergebnisliste.filter(j =>
       u.searchParams.get('zeitarbeit') !== 'false' || !/Randstad|Walter/.test(j.firma))
       .map(j => pageNo > 1 ? { ...j, referenznummer: `${j.referenznummer}-p${pageNo}` } : j);
@@ -161,7 +167,9 @@ test('[simuliert] UI: Erste Anfrage holt 100 Stellen, Knopf "Weitere Stellen von
   await s.openConditions(); await s.search();
   assert.equal(s.reqs[0].get('size'), '100');
   assert.equal(s.reqs[0].has('page'), false);
-  assert.match(await s.text(), /Weitere Stellen von der BA laden \(3 von 574 geladen\)/);
+  assert.match(await s.text(), /3 von 574 BA-Treffern geladen/);
+  assert.match(await s.text(), /Nächste 100 laden/);
+  assert.match(await s.text(), /Alle 571 laden/);
 });
 
 test('[simuliert] UI: Nachladen holt page=2 mit gleicher Suche und hängt Stellen an', { skip }, async t => {
@@ -173,7 +181,7 @@ test('[simuliert] UI: Nachladen holt page=2 mit gleicher Suche und hängt Stelle
   assert.equal(s.reqs[1].get('was'), 'Industriemechaniker');
   assert.equal(s.reqs[1].get('size'), '100');
   assert.equal(await geprueft(s), 6);
-  assert.match(await s.text(), /\(6 von 574 geladen\)/);
+  assert.match(await s.text(), /6 von 574 BA-Treffern geladen/);
 });
 
 test('[simuliert] UI: Nachladen fehlgeschlagen -> Hinweis, bisherige Stellen bleiben', { skip }, async t => {
@@ -183,7 +191,7 @@ test('[simuliert] UI: Nachladen fehlgeschlagen -> Hinweis, bisherige Stellen ble
   await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1000);
   assert.equal(s.dialogs.length, 1);
   assert.equal(await geprueft(s), 3);
-  assert.match(await s.text(), /\(3 von 574 geladen\)/);
+  assert.match(await s.text(), /3 von 574 BA-Treffern geladen/);
 });
 
 test('[simuliert] UI: Zeitarbeitsfilter nach Nachladen startet wieder bei Seite 1', { skip }, async t => {
@@ -228,4 +236,62 @@ test('[simuliert] UI: Schalter "Suchwort streng prüfen" blendet BA-Treffer ohne
   assert.equal(await passende(), 4);
   assert.equal(await s.checked('strictQuery'), false);
   assert.equal(s.reqs.length, 1);                          // rein lokal, keine neue BA-Anfrage
+});
+
+const cards = s => s.page.locator('#job-cards .job-card').count();
+
+test('[simuliert] UI: "Weitere 5 anzeigen" zeigt 5 mehr, "Alle N anzeigen" zeigt alle geladenen auf einmal', { skip }, async t => {
+  const s = await session(t);
+  s.bulk = 100;
+  await s.openConditions(); await s.search();
+  assert.equal(await cards(s), 5);
+  assert.match(await s.text(), /Weitere 5 anzeigen/);
+  await s.page.click('#btn-show-more'); await s.page.waitForTimeout(400);
+  assert.equal(await cards(s), 10);
+  await s.page.click('#btn-show-all'); await s.page.waitForTimeout(800);
+  assert.equal(await cards(s), 100);
+  assert.equal(await s.page.locator('#btn-show-all, #btn-show-more').count(), 0);
+});
+
+test('[simuliert] UI: "Alle laden" holt alle weiteren Seiten nacheinander bis zum Ende', { skip }, async t => {
+  const s = await session(t);
+  s.bulk = 574;
+  await s.openConditions(); await s.search();
+  assert.match(await s.text(), /100 von 574 BA-Treffern geladen/);
+  await s.page.click('#btn-load-all'); await s.page.waitForTimeout(4000);
+  assert.deepEqual(s.reqs.slice(1).map(r => r.get('page')), ['2', '3', '4', '5', '6']);
+  assert.equal(await geprueft(s), 574);
+  assert.equal(await s.page.locator('#btn-load-more, #btn-load-all').count(), 0);
+});
+
+test('[simuliert] UI: "Alle laden" hält bei der Obergrenze von 1000 Stellen an', { skip }, async t => {
+  const s = await session(t);
+  s.bulk = 5000;
+  await s.openConditions(); await s.search();
+  assert.match(await s.text(), /Bis 1000 Stellen laden/);
+  await s.page.click('#btn-load-all'); await s.page.waitForTimeout(6000);
+  assert.equal(s.reqs.length, 10);
+  assert.equal(await geprueft(s), 1000);
+  assert.match(await s.text(), /1000 von 5000 BA-Treffern geladen/);
+  assert.equal(await s.page.locator('#btn-load-more').count(), 1);   // einzelne Seiten gehen weiter
+});
+
+test('[simuliert] UI: Fehler mitten in "Alle laden" -> bereits geladene Stellen bleiben, Hinweis', { skip }, async t => {
+  const s = await session(t);
+  s.bulk = 574;
+  await s.openConditions(); await s.search();
+  s.failFromPage = 3;
+  await s.page.click('#btn-load-all'); await s.page.waitForTimeout(3000);
+  assert.equal(s.dialogs.length, 1);
+  assert.equal(await geprueft(s), 200);          // Seite 1 + 2 geladen, Seite 3 fehlgeschlagen
+  assert.equal(await s.page.locator('#btn-load-all').count(), 1);   // erneut versuchbar
+});
+
+test('[simuliert] UI: Über 10.000 Treffer -> Hinweis auf BA-Grenze; Seite 100 ist die letzte', { skip }, async t => {
+  const s = await session(t);
+  s.bulk = 85761;
+  await s.openConditions(); await s.search();
+  assert.match(await s.text(), /die BA liefert höchstens 10000 pro Suche/);
+  await s.page.evaluate(() => { lastSearch.page = 100; renderResults(); });   // letzte erlaubte BA-Seite erreicht
+  assert.equal(await s.page.locator('#btn-load-more, #btn-load-all').count(), 0);
 });

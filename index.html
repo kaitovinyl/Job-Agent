@@ -813,6 +813,7 @@ const JOBS = [
 // Aktuell angezeigte Jobliste (Testdaten oder echte BA-Ergebnisse).
 // JOBS selbst bleibt unverändert als Fallback-Quelle erhalten.
 let activeJobs = JOBS;
+let dataGen = 0;      // wird bei neuer Suche/Neuabruf erhöht; verwirft veraltete Antworten
 let baTotal = null;   // Gesamtzahl der BA-Treffer (maxErgebnisse) der letzten echten Suche
 
 /* ======================================================
@@ -824,13 +825,16 @@ let baTotal = null;   // Gesamtzahl der BA-Treffer (maxErgebnisse) der letzten e
 const BA_API_URL = '/api/ba-jobs'; // Vercel-Proxy – ruft BA-API serverseitig auf (kein CORS)
 const BA_API_KEY = 'jobboerse-jobsuche'; // öffentlicher Demo-Key der BA, wird nirgends gespeichert
 
-async function fetchBAJobs(query, location, radius, hideTemp) {
+const BA_PAGE_SIZE = 100;  // Stellen pro BA-Anfrage (Proxy erlaubt maximal 100)
+
+async function fetchBAJobs(query, location, radius, hideTemp, page = 1) {
   const params = new URLSearchParams();
   if (query)    params.set('was', query);
   if (location) params.set('wo', location);
   if (location) params.set('umkreis', String(radius));
   if (hideTemp) params.set('zeitarbeit', 'false'); // serverseitig: BA filtert Zeitarbeit heraus
-  params.set('size', '25');
+  params.set('size', String(BA_PAGE_SIZE));
+  if (page > 1) params.set('page', String(page));  // BA zählt ab 1
 
   const controller = new AbortController();
   const timeoutId  = setTimeout(() => controller.abort(), 6000);
@@ -851,7 +855,7 @@ async function fetchBAJobs(query, location, radius, hideTemp) {
   const stellen = Array.isArray(data.ergebnisliste) ? data.ergebnisliste : [];
   baTotal = (typeof data.maxErgebnisse === 'number') ? data.maxErgebnisse : null;
 
-  return stellen.map(mapBAJobToLocalFormat);
+  return stellen.map((s, i) => mapBAJobToLocalFormat(s, (page - 1) * BA_PAGE_SIZE + i));
 }
 
 // Wandelt ein BA-Stellenangebot in unser vorhandenes Job-Datenformat um.
@@ -1236,6 +1240,19 @@ function renderResults() {
     badge.classList.remove('visible');
   }
 
+  // Knopf "Weitere Stellen von der BA laden" (nur bei echten BA-Ergebnissen und wenn noch welche fehlen)
+  const canLoadMore = state.dataSource === 'real' && baTotal !== null && lastSearch && activeJobs.length < baTotal;
+  const loadMoreHtml = canLoadMore ? `
+      <div class="show-more-row">
+        <button class="btn-show-more" id="btn-load-more">
+          Weitere Stellen von der BA laden (${activeJobs.length} von ${baTotal} geladen)
+        </button>
+      </div>` : '';
+  const bindLoadMore = () => {
+    const b = document.getElementById('btn-load-more');
+    if (b) b.addEventListener('click', loadMoreFromBA);
+  };
+
   // Keine Treffer
   if (found.length === 0) {
     cardsEl.innerHTML = `
@@ -1243,7 +1260,8 @@ function renderResults() {
         <div class="no-results__icon">🔍</div>
         <p class="no-results__title">Keine passenden Stellen gefunden.</p>
         <p class="no-results__text">Passe deine Filter an oder setze sie zurück.</p>
-      </div>`;
+      </div>${loadMoreHtml}`;
+    bindLoadMore();
     return;
   }
 
@@ -1261,7 +1279,8 @@ function renderResults() {
       </div>`;
   }
 
-  cardsEl.innerHTML = html;
+  cardsEl.innerHTML = html + loadMoreHtml;
+  bindLoadMore();
 
   const moreBtn = document.getElementById('btn-show-more');
   if (moreBtn) {
@@ -1276,7 +1295,8 @@ function renderResults() {
  * 9. UPDATE (alle abhängigen Elemente neu rendern)
  * ====================================================== */
 // Letzte erfolgreiche BA-Suche (außerhalb von state, damit "Filter zurücksetzen" sie nicht löscht)
-let lastSearch = null;   // { query, location, radius, hideTemp }
+let lastSearch = null;   // { query, location, radius, hideTemp, page }
+let loadingMore = false;
 let tempRefetching = false;
 
 // "Zeitarbeit ausblenden" wirkt serverseitig: ändert sich der Schalter nach einer
@@ -1288,8 +1308,10 @@ async function refetchForTemp() {
   const loader = document.getElementById('loading-overlay');
   loader.classList.add('visible');
   try {
-    activeJobs = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, wanted);
+    activeJobs = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, wanted, 1);
     lastSearch.hideTemp = wanted;
+    lastSearch.page = 1;
+    dataGen++;
     state.visibleCount = 5;
   } catch (err) {
     // Neuabruf fehlgeschlagen: alte Daten behalten, Schalter zurücksetzen (sonst wäre er wirkungslos)
@@ -1302,6 +1324,30 @@ async function refetchForTemp() {
     tempRefetching = false;
   }
   update();
+}
+
+// Lädt die nächste BA-Seite mit denselben Suchparametern und hängt sie an (ohne doppelte Stellen).
+async function loadMoreFromBA() {
+  if (loadingMore || tempRefetching || !lastSearch) return;
+  loadingMore = true;
+  const gen = dataGen;
+  const next = lastSearch.page + 1;
+  const btn = document.getElementById('btn-load-more');
+  if (btn) { btn.disabled = true; btn.textContent = 'Lade …'; }
+  try {
+    const more = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, lastSearch.hideTemp, next);
+    if (gen === dataGen) {   // sonst wurde inzwischen neu gesucht -> Antwort verwerfen
+      const known = new Set(activeJobs.map(j => j.id));
+      activeJobs = activeJobs.concat(more.filter(j => !known.has(j.id)));
+      lastSearch.page = next;
+    }
+  } catch (err) {
+    console.warn('Nachladen von der BA fehlgeschlagen:', err);
+    alert('Weitere Stellen konnten nicht geladen werden (BA nicht erreichbar). Bitte erneut versuchen.');
+  } finally {
+    loadingMore = false;
+  }
+  renderResults();
 }
 
 function update() {
@@ -1451,7 +1497,8 @@ async function triggerSearch() {
   try {
     activeJobs = await fetchBAJobs(state.query, state.location, state.radius, state.hideTemp);
     state.dataSource = 'real';
-    lastSearch = { query: state.query, location: state.location, radius: state.radius, hideTemp: state.hideTemp };
+    lastSearch = { query: state.query, location: state.location, radius: state.radius, hideTemp: state.hideTemp, page: 1 };
+    dataGen++;
   } catch (err) {
     // Abruf fehlgeschlagen (CORS, Netzwerk, Timeout, HTTP-Fehler, ...)
     // → unverändert auf die vorhandenen 14 Testjobs zurückfallen.

@@ -56,3 +56,10 @@ test('[simuliert] Proxy: BA nicht erreichbar -> 502, Timeout -> 504', async () =
   assert.equal((await call({}, 'GET', async () => { throw new Error('boom'); })).code, 502);
   assert.equal((await call({}, 'GET', async () => { const e = new Error('t'); e.name = 'AbortError'; throw e; })).code, 504);
 });
+
+test('[simuliert] Proxy: page beginnt bei 1 (page=0 -> 400, page=2 wird durchgereicht)', async () => {
+  assert.equal((await call({ page: '0' })).code, 400);
+  const r = await call({ page: '2' });
+  assert.equal(r.code, 200);
+  assert.equal(qs(r.upstream).get('page'), '2');
+});

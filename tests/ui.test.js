@@ -23,13 +23,17 @@ async function session(t) {
   const page = await browser.newPage();
   const s = { reqs: [], mode: 'ok', dialogs: [], page };
   page.on('dialog', d => { s.dialogs.push(d.message()); d.dismiss(); });
-  await page.route('**/api/ba-jobs*', route => {
+  await page.route('**/api/ba-jobs*', async route => {
     const u = new URL(route.request().url());
     s.reqs.push(u.searchParams);
     if (s.mode === 'fail') return route.fulfill({ status: 502, body: '{}' });
     // Simulation der BA: zeitarbeit=false entfernt die Agenturen der Beispieldatei
+    const pageNo = Number(u.searchParams.get('page') || 1);
     const list = fixture().ergebnisliste.filter(j =>
-      u.searchParams.get('zeitarbeit') !== 'false' || !/Randstad|Walter/.test(j.firma));
+      u.searchParams.get('zeitarbeit') !== 'false' || !/Randstad|Walter/.test(j.firma))
+      .map(j => pageNo > 1 ? { ...j, referenznummer: `${j.referenznummer}-p${pageNo}` } : j);
+    if (pageNo > 1 && s.delayPage2) await new Promise(r => setTimeout(r, s.delayPage2));
+    if (pageNo > 1 && s.failPage2) return route.fulfill({ status: 502, body: '{}' });
     const maxErgebnisse = u.searchParams.get('zeitarbeit') === 'false' ? 162 : 574;
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ergebnisliste: list, maxErgebnisse }) });
   });
@@ -147,4 +151,64 @@ test('[simuliert] UI: Reise-/Rufbereitschaft sind entfernt (Schalter und Chips)'
   await s.search();
   assert.equal(await s.page.locator('[data-toggle="showTravel"], [data-toggle="showOnCall"]').count(), 0);
   assert.doesNotMatch(await s.page.evaluate(() => document.body.innerText), /Reisebereitschaft|Rufbereitschaft/);
+});
+
+const geprueft = async s => Number((await s.text()).match(/(\d+)\s+Stellen geprüft/)[1]);
+
+test('[simuliert] UI: Erste Anfrage holt 100 Stellen, Knopf "Weitere Stellen von der BA laden" zeigt Stand', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  assert.equal(s.reqs[0].get('size'), '100');
+  assert.equal(s.reqs[0].has('page'), false);
+  assert.match(await s.text(), /Weitere Stellen von der BA laden \(3 von 574 geladen\)/);
+});
+
+test('[simuliert] UI: Nachladen holt page=2 mit gleicher Suche und hängt Stellen an', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1000);
+  assert.equal(s.reqs.length, 2);
+  assert.equal(s.reqs[1].get('page'), '2');
+  assert.equal(s.reqs[1].get('was'), 'Industriemechaniker');
+  assert.equal(s.reqs[1].get('size'), '100');
+  assert.equal(await geprueft(s), 6);
+  assert.match(await s.text(), /\(6 von 574 geladen\)/);
+});
+
+test('[simuliert] UI: Nachladen fehlgeschlagen -> Hinweis, bisherige Stellen bleiben', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  s.failPage2 = true;
+  await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1000);
+  assert.equal(s.dialogs.length, 1);
+  assert.equal(await geprueft(s), 3);
+  assert.match(await s.text(), /\(3 von 574 geladen\)/);
+});
+
+test('[simuliert] UI: Zeitarbeitsfilter nach Nachladen startet wieder bei Seite 1', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1000);
+  await s.toggle('hideTemp');
+  const last = s.reqs.at(-1);
+  assert.equal(last.get('zeitarbeit'), 'false');
+  assert.equal(last.has('page'), false);
+  assert.equal(await geprueft(s), 1);   // nur Younivers bleibt in der simulierten BA-Antwort
+});
+
+test('[simuliert] UI: Neue Suche während des Nachladens verwirft die späte Antwort', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  s.delayPage2 = 1500;
+  await s.page.click('#btn-load-more');
+  await s.page.evaluate(() => triggerSearch());   // neue Suche, während Seite 2 noch lädt
+  await s.page.waitForTimeout(3000);
+  assert.equal(await geprueft(s), 3);              // nicht 6: veraltete Antwort wurde verworfen
+});
+
+test('[simuliert] UI: Bei Testdaten-Fallback gibt es keinen Nachladen-Knopf', { skip }, async t => {
+  const s = await session(t);
+  s.mode = 'fail';
+  await s.search();
+  assert.equal(await s.page.locator('#btn-load-more').count(), 0);
 });

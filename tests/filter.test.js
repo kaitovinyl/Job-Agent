@@ -105,3 +105,17 @@ test('[lokal] BA-Gesamtzahl: fetchBAJobs merkt maxErgebnisse, Testdaten-Fallback
   await b.fetchBAJobs('x', 'y', 10, false);
   assert.equal(b.getBaTotal(), null);
 });
+
+test('[lokal] fetchBAJobs: 100 pro Anfrage, page nur ab Seite 2, Stellen-IDs unterscheiden sich je Seite', async () => {
+  const urls = [];
+  const raw = fixture().ergebnisliste.map(j => { const c = { ...j }; delete c.referenznummer; return c; });
+  const a = loadApp({ fetchImpl: async u => { urls.push(String(u)); return { ok: true, status: 200, json: async () => ({ ergebnisliste: raw, maxErgebnisse: 9 }) }; } });
+  const p1 = await a.fetchBAJobs('x', 'y', 10, false);
+  const p2 = await a.fetchBAJobs('x', 'y', 10, false, 2);
+  const q = u => new URL(u, 'http://x').searchParams;
+  assert.equal(q(urls[0]).get('size'), '100');
+  assert.equal(q(urls[0]).has('page'), false);
+  assert.equal(q(urls[1]).get('page'), '2');
+  const ids = [...p1, ...p2].map(j => j.id);
+  assert.equal(new Set(ids).size, ids.length);
+});

@@ -38,6 +38,8 @@ async function session(t) {
     const list = fixture().ergebnisliste.filter(j =>
       u.searchParams.get('zeitarbeit') !== 'false' || !/Randstad|Walter/.test(j.firma))
       .map(j => pageNo > 1 ? { ...j, referenznummer: `${j.referenznummer}-p${pageNo}` } : j);
+    if (s.extraTraining && pageNo === 1) list.push({ ...fixture().ergebnisliste[1], stellenangebotsTitel: 'Ausbildung Industriemechaniker (m/w/d)', stellenangebotsart: 'AUSBILDUNG', firma: 'Lehrbetrieb GmbH', referenznummer: 'T-1' });
+    if (u.searchParams.get('angebotsart') === '1') for (let i = list.length - 1; i >= 0; i--) if (list[i].stellenangebotsart !== 'ARBEIT') list.splice(i, 1);
     if (s.extraJob && pageNo === 1) list.push({ ...fixture().ergebnisliste[1], stellenangebotsTitel: 'Mechatroniker (m/w/d)', hauptberuf: 'Mechatroniker/in', firma: 'Siemens AG', referenznummer: 'X-1' });
     if (pageNo > 1 && s.delayPage2) await new Promise(r => setTimeout(r, s.delayPage2));
     if (pageNo > 1 && s.failPage2) return route.fulfill({ status: 502, body: '{}' });
@@ -294,4 +296,61 @@ test('[simuliert] UI: Über 10.000 Treffer -> Hinweis auf BA-Grenze; Seite 100 i
   assert.match(await s.text(), /die BA liefert höchstens 10000 pro Suche/);
   await s.page.evaluate(() => { lastSearch.page = 100; renderResults(); });   // letzte erlaubte BA-Seite erreicht
   assert.equal(await s.page.locator('#btn-load-more, #btn-load-all').count(), 0);
+});
+
+test('[simuliert] UI: Ausbildungs-Schalter AN löst neue Anfrage mit angebotsart=1 aus, AUS erneut ohne', { skip }, async t => {
+  const s = await session(t); s.extraTraining = true;
+  await s.openConditions(); await s.search();
+  assert.equal(s.reqs[0].has('angebotsart'), false);
+  assert.match(await s.text(), /Lehrbetrieb/);
+  await s.toggle('hideTraining');
+  assert.equal(s.reqs.length, 2);
+  assert.equal(s.reqs[1].get('angebotsart'), '1');
+  assert.equal(s.reqs[1].has('page'), false);
+  assert.doesNotMatch(await s.text(), /Lehrbetrieb/);
+  await s.toggle('hideTraining');
+  assert.equal(s.reqs.length, 3);
+  assert.equal(s.reqs[2].has('angebotsart'), false);
+  assert.match(await s.text(), /Lehrbetrieb/);
+});
+
+test('[simuliert] UI: Ausbildungs-Schalter schon vor der Suche AN -> erste Anfrage enthält angebotsart=1', { skip }, async t => {
+  const s = await session(t);
+  await s.toggle('hideTraining');
+  assert.equal(s.reqs.length, 0);
+  await s.search();
+  assert.equal(s.reqs[0].get('angebotsart'), '1');
+});
+
+test('[simuliert] UI: Beide Server-Schalter AN -> beide Parameter, auch beim Nachladen (Seite 2)', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  await s.toggle('hideTemp'); await s.toggle('hideTraining');
+  const last = s.reqs.at(-1);
+  assert.equal(last.get('zeitarbeit'), 'false');
+  assert.equal(last.get('angebotsart'), '1');
+  await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1000);
+  const p2 = s.reqs.at(-1);
+  assert.equal(p2.get('page'), '2');
+  assert.equal(p2.get('zeitarbeit'), 'false');
+  assert.equal(p2.get('angebotsart'), '1');
+});
+
+test('[simuliert] UI: Ausbildungs-Neuabruf schlägt fehl -> Schalter springt zurück, Hinweis, alte Ergebnisse bleiben', { skip }, async t => {
+  const s = await session(t); s.extraTraining = true;
+  await s.openConditions(); await s.search();
+  s.mode = 'fail';
+  await s.toggle('hideTraining');
+  assert.equal(await s.checked('hideTraining'), false);
+  assert.equal(s.dialogs.length, 1);
+  assert.match(await s.text(), /Lehrbetrieb/);
+});
+
+test('[simuliert] UI: Reset bei aktivem Ausbildungs-Schalter wiederholt die letzte Suche ohne angebotsart', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  await s.toggle('hideTraining');
+  await s.page.click('#btn-reset'); await s.page.waitForTimeout(1200);
+  assert.equal(s.reqs.at(-1).has('angebotsart'), false);
+  assert.equal(await s.checked('hideTraining'), false);
 });

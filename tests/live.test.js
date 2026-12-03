@@ -69,3 +69,16 @@ test('[live] Ungültiger Parameter wird vom Proxy mit 400 abgelehnt', async t =>
   const r = await fetch(`${BASE}/api/ba-jobs?was=x&zeitarbeit=maybe`, { redirect: 'manual' });
   assert.equal(r.status, 400);
 });
+
+test('[live] angebotsart=1 liefert weniger Treffer und nur Stellenart ARBEIT (keine Ausbildung/Praktikum)', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  const url = `${BASE}/api/ba-jobs?was=Industriemechaniker&wo=M%C3%BCnchen&umkreis=25&size=100&angebotsart=1`;
+  const r = await fetch(url, { redirect: 'manual' });
+  assert.equal(r.status, 200, url);
+  const j = await r.json();
+  t.diagnostic(`maxErgebnisse: ohne=${data.ohne.json.maxErgebnisse}, angebotsart=1: ${j.maxErgebnisse}, geladen=${j.ergebnisliste.length}`);
+  assert.ok(j.maxErgebnisse < data.ohne.json.maxErgebnisse, 'angebotsart=1 nicht kleiner als ohne -> Parameter wirkt nicht');
+  assert.ok(j.ergebnisliste.length > 0);
+  const arten = [...new Set(j.ergebnisliste.map(x => x.stellenangebotsart))];
+  assert.deepEqual(arten, ['ARBEIT'], `gefundene Arten: ${arten}`);
+});

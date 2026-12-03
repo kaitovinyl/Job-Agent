@@ -36,8 +36,8 @@ test('[simuliert] Proxy: ungültiges zeitarbeit -> 400, kein BA-Aufruf', async (
 });
 
 test('[simuliert] Proxy: nicht erlaubte Parameter werden nicht weitergegeben', async () => {
-  const r = await call({ was: 'a', angebotsart: '4', evil: 'x' });
-  assert.equal(qs(r.upstream).has('angebotsart'), false);
+  const r = await call({ was: 'a', pav: 'true', evil: 'x' });
+  assert.equal(qs(r.upstream).has('pav'), false);
   assert.equal(qs(r.upstream).has('evil'), false);
 });
 
@@ -62,4 +62,17 @@ test('[simuliert] Proxy: page beginnt bei 1 (page=0 -> 400, page=2 wird durchger
   const r = await call({ page: '2' });
   assert.equal(r.code, 200);
   assert.equal(qs(r.upstream).get('page'), '2');
+});
+
+test('[simuliert] Proxy: angebotsart 1/2/4/34 wird durchgereicht, andere Werte -> 400 ohne BA-Aufruf', async () => {
+  for (const v of ['1', '2', '4', '34']) {
+    const r = await call({ was: 'a', angebotsart: v });
+    assert.equal(r.code, 200);
+    assert.equal(qs(r.upstream).get('angebotsart'), v);
+  }
+  for (const v of ['0', '3', 'x', '1;2', ['1', '4']]) {
+    const r = await call({ angebotsart: v });
+    assert.equal(r.code, 400, JSON.stringify(v));
+    assert.equal(r.upstream, null);
+  }
 });

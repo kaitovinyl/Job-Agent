@@ -32,6 +32,7 @@ async function session(t) {
     const list = fixture().ergebnisliste.filter(j =>
       u.searchParams.get('zeitarbeit') !== 'false' || !/Randstad|Walter/.test(j.firma))
       .map(j => pageNo > 1 ? { ...j, referenznummer: `${j.referenznummer}-p${pageNo}` } : j);
+    if (s.extraJob && pageNo === 1) list.push({ ...fixture().ergebnisliste[1], stellenangebotsTitel: 'Mechatroniker (m/w/d)', hauptberuf: 'Mechatroniker/in', firma: 'Siemens AG', referenznummer: 'X-1' });
     if (pageNo > 1 && s.delayPage2) await new Promise(r => setTimeout(r, s.delayPage2));
     if (pageNo > 1 && s.failPage2) return route.fulfill({ status: 502, body: '{}' });
     const maxErgebnisse = u.searchParams.get('zeitarbeit') === 'false' ? 162 : 574;
@@ -211,4 +212,20 @@ test('[simuliert] UI: Bei Testdaten-Fallback gibt es keinen Nachladen-Knopf', { 
   s.mode = 'fail';
   await s.search();
   assert.equal(await s.page.locator('#btn-load-more').count(), 0);
+});
+
+test('[simuliert] UI: Schalter "Suchwort streng prüfen" blendet BA-Treffer ohne Suchwort aus, Chip und × funktionieren', { skip }, async t => {
+  const s = await session(t);
+  s.extraJob = true;
+  await s.openConditions(); await s.search();
+  assert.equal(await geprueft(s), 4);
+  const passende = async () => Number((await s.text()).match(/(\d+)\s+passende Stellen/)[1]);
+  assert.equal(await passende(), 4);                       // Standard: BA entscheidet, nichts wird ausgeblendet
+  await s.toggle('strictQuery');
+  assert.equal(await passende(), 3);                       // Mechatroniker ohne Suchwort fällt weg
+  assert.match(await s.text(), /Suchwort streng geprüft/);
+  await s.page.click('.chip__remove[data-key="strictQuery"]'); await s.page.waitForTimeout(500);
+  assert.equal(await passende(), 4);
+  assert.equal(await s.checked('strictQuery'), false);
+  assert.equal(s.reqs.length, 1);                          // rein lokal, keine neue BA-Anfrage
 });

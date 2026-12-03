@@ -119,3 +119,21 @@ test('[lokal] fetchBAJobs: 100 pro Anfrage, page nur ab Seite 2, Stellen-IDs unt
   const ids = [...p1, ...p2].map(j => j.id);
   assert.equal(new Set(ids).size, ids.length);
 });
+
+test('[lokal] Suchwort: BA-Treffer ohne Suchwort bleiben standardmäßig sichtbar, mit "streng" werden sie ausgeblendet', () => {
+  const match = map({ stellenangebotsTitel: 'Industriemechaniker (m/w/d)' });
+  const other = map({ stellenangebotsTitel: 'Mechatroniker (m/w/d)', hauptberuf: 'Mechatroniker/in', firma: 'Siemens' });
+  assert.equal(run([match, other], { ...open, query: 'Industriemechaniker' }).length, 2);
+  assert.deepEqual(run([match, other], { ...open, query: 'Industriemechaniker', strictQuery: true }).map(j => j.title), ['Industriemechaniker (m/w/d)']);
+});
+
+test('[lokal] Suchwort: Testdaten werden immer nach dem Suchwort gefiltert (auch ohne "streng")', () => {
+  const r = run(app.JOBS, { ...open, query: 'Elektroniker' });
+  assert.ok(r.length > 0 && r.length < app.JOBS.length);
+  r.forEach(j => assert.match([j.title, j.company, j.description].join(' ').toLowerCase(), /elektroniker/));
+});
+
+test('[lokal] Suchwort: leeres Suchwort filtert nie, Standard ist AUS', () => {
+  assert.equal(app.DEFAULTS.strictQuery, false);
+  assert.equal(run([map({})], { ...open, query: '', strictQuery: true }).length, 1);
+});

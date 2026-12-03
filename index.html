@@ -528,6 +528,24 @@
         </div>
       </div>
 
+      <div class="filter-divider"></div>
+
+      <!-- Suchwort -->
+      <!-- Toggle AN = Suchwort muss in Titel, Firma oder Beruf stehen (auch bei BA-Treffern) -->
+      <!-- Toggle AUS (Standard) = bei BA-Treffern entscheidet allein die BA, was zum Suchwort passt -->
+      <div class="filter-section">
+        <p class="filter-section__title">Suchwort</p>
+        <div class="toggle-grid">
+          <div class="toggle-item" data-toggle="strictQuery">
+            <span class="toggle-item__label">Suchwort streng prüfen</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="t-strictQuery" />
+              <span class="toggle-switch-track"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+
     </div><!-- /filter-body -->
 
     <div class="filter-reset-row">
@@ -924,6 +942,10 @@ const DEFAULTS = Object.freeze({
   hideTemp:      false,
   hideRecruiter: false,
   hideTraining:  false,
+  // Suchwort:
+  //   false (Standard) = BA-Treffer werden nicht lokal nach dem Suchwort gefiltert (die BA hat schon gesucht)
+  //   true             = Suchwort muss in Titel, Firma oder Beschreibung vorkommen
+  strictQuery:   false,
 });
 
 // Aktiver Zustand – wird bei Filteränderungen mutiert
@@ -940,7 +962,9 @@ function filterJobs() {
   return activeJobs.filter(job => {
 
     // — Suchbegriff: Titel, Firma, Beschreibung (Groß-/Kleinschreibung egal) —
-    if (q && ![job.title, job.company, job.description].some(f => f.toLowerCase().includes(q))) {
+    //   BA-Jobs: nur mit 'Suchwort streng prüfen'; Testdaten werden immer geprüft.
+    if (q && (state.strictQuery || !job.fromBA) &&
+        ![job.title, job.company, job.description].some(f => f.toLowerCase().includes(q))) {
       return false;
     }
 
@@ -1008,6 +1032,9 @@ function getActiveChips() {
   if (state.hideRecruiter) chips.push({ key: 'hideRecruiter', label: 'Personalvermittlung ausgeblendet' });
   if (state.hideTraining)  chips.push({ key: 'hideTraining',  label: 'Ausbildung & Praktika ausgeblendet' });
 
+  // Suchwort streng — Chip erscheint wenn Toggle AN
+  if (state.strictQuery) chips.push({ key: 'strictQuery', label: 'Suchwort streng geprüft' });
+
   // Ort + Radius (nur wenn Ort eingegeben)
   if (state.location.trim()) chips.push({ key: 'radius', label: `Radius: ${state.radius} km` });
 
@@ -1054,6 +1081,10 @@ function removeChip(key) {
     case 'hideTraining':
       state.hideTraining = false;
       syncToggleUI('hideTraining', false);
+      break;
+    case 'strictQuery':
+      state.strictQuery = false;
+      syncToggleUI('strictQuery', false);
       break;
     case 'radius':
       // Ort leeren → Radiusfilter entfällt
@@ -1435,6 +1466,9 @@ bindToggle('hideTemp',      'hideTemp',      true, false);
 bindToggle('hideRecruiter', 'hideRecruiter', true, false);
 bindToggle('hideTraining',  'hideTraining',  true, false);
 
+// Suchwort streng prüfen (Toggle AN = auch BA-Treffer lokal nach dem Suchwort filtern)
+bindToggle('strictQuery',   'strictQuery',   true, false);
+
 // Filter-Header aufklappen / zuklappen
 document.getElementById('filter-header').addEventListener('click', () => {
   const body    = document.getElementById('filter-body');
@@ -1471,7 +1505,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
   ['showShift','showNight'].forEach(k => syncToggleUI(k, DEFAULTS[k]));
 
   // Stellenart (alle zurück auf Standard = false = AUS)
-  ['hideTemp','hideRecruiter','hideTraining'].forEach(k => syncToggleUI(k, DEFAULTS[k]));
+  ['hideTemp','hideRecruiter','hideTraining','strictQuery'].forEach(k => syncToggleUI(k, DEFAULTS[k]));
 
   update();
 });

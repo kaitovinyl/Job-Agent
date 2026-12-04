@@ -235,7 +235,7 @@
       padding: var(--space-sm) var(--space-md);
       background: var(--bg-surface); border: 1px solid var(--border);
       border-radius: var(--radius-md);
-      display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center;
+      display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
     }
     .stat-item { display: flex; align-items: center; gap: 5px; }
     .stat-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
@@ -244,24 +244,6 @@
     .stat-dot--found  { background: var(--success); }
     .stat-value { font-weight: 700; color: var(--text-primary); }
 
-    /* Aktive-Filter-Chips (Ergebnisbereich) */
-    .results-chips {
-      display: flex; flex-wrap: wrap; gap: var(--space-xs);
-      margin-bottom: var(--space-md);
-    }
-    .chip {
-      display: inline-flex; align-items: center; gap: 5px;
-      background: var(--chip-bg); border: 1px solid var(--chip-border);
-      border-radius: 99px; padding: 4px 10px;
-      font-size: .75rem; font-weight: 500; color: var(--accent-hover); white-space: nowrap;
-    }
-    .chip__remove {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 14px; height: 14px; background: rgba(79,110,247,.25);
-      border-radius: 50%; cursor: pointer; font-size: 10px;
-      line-height: 1; transition: background .15s; flex-shrink: 0;
-    }
-    .chip__remove:hover { background: rgba(79,110,247,.5); }
 
     /* Kein Ergebnis */
     .no-results { text-align: center; padding: var(--space-xl) var(--space-lg); }
@@ -344,6 +326,7 @@
     /* Mehr anzeigen */
     .show-more-row { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-sm); margin-top: var(--space-md); }
     .show-more-row .btn-show-more { flex: 1 1 140px; max-width: 100%; padding: 10px 12px; }
+    .shown-info { text-align: center; font-size: .8125rem; color: var(--text-muted); margin: var(--space-sm) 0; }
     .show-more-info { flex: 1 1 100%; text-align: center; font-size: .8125rem; color: var(--text-muted); }
     .btn-show-more {
       background: none; border: 1px solid var(--border); border-radius: var(--radius-md);
@@ -565,7 +548,6 @@
   <section class="results-section" id="results-section">
     <div id="data-source-banner" aria-live="polite"></div>
     <div class="results-stats" id="results-stats" aria-live="polite"></div>
-    <div class="results-chips" id="results-chips" aria-live="polite"></div>
     <div id="job-cards"></div>
   </section>
 
@@ -1049,57 +1031,6 @@ function getActiveChips() {
 /* ======================================================
  * 5. CHIP ENTFERNEN (Klick auf ×)
  * ====================================================== */
-function removeChip(key) {
-  switch (key) {
-    case 'contract-perm':
-    case 'contract-fixed':
-      state.contract = 'egal';
-      document.getElementById('c-egal').checked = true;
-      break;
-    case 'ft-only':
-      state.partTime = true;
-      syncToggleUI('partTime', true);
-      break;
-    case 'pt-only':
-      state.fullTime = true;
-      syncToggleUI('fullTime', true);
-      break;
-    // Bedingungsfilter aufheben = Toggle auf AN setzen (Bedingung akzeptiert)
-    case 'showShift':
-      state.showShift = true;
-      state.showNight = true;   // gekoppelt mit Schichtarbeit
-      syncToggleUI('showShift', true);
-      break;
-    case 'showNight':
-      state.showNight = true;
-      syncToggleUI('showNight', true);
-      break;
-    // Stellenart-Filter aufheben = Toggle auf AUS setzen
-    case 'hideTemp':
-      state.hideTemp = false;
-      syncToggleUI('hideTemp', false);
-      break;
-    case 'hideRecruiter':
-      state.hideRecruiter = false;
-      syncToggleUI('hideRecruiter', false);
-      break;
-    case 'hideTraining':
-      state.hideTraining = false;
-      syncToggleUI('hideTraining', false);
-      break;
-    case 'strictQuery':
-      state.strictQuery = false;
-      syncToggleUI('strictQuery', false);
-      break;
-    case 'radius':
-      // Ort leeren → Radiusfilter entfällt
-      state.location = '';
-      document.getElementById('loc').value = '';
-      break;
-  }
-  update();
-}
-
 /* ======================================================
  * 6. TAGS FÜR JOBKARTE AUFBAUEN
  * ====================================================== */
@@ -1198,7 +1129,6 @@ function renderResults() {
   if (!state.hasSearched) return;
 
   const statsEl  = document.getElementById('results-stats');
-  const chipsEl  = document.getElementById('results-chips');
   const cardsEl  = document.getElementById('job-cards');
 
   // Hinweis zur Datenquelle (echte BA-Ergebnisse oder Testdaten-Fallback)
@@ -1214,7 +1144,6 @@ function renderResults() {
   // Beide Arbeitszeit-Optionen deaktiviert → Warnung statt Ergebnisse
   if (!state.fullTime && !state.partTime) {
     statsEl.innerHTML = '';
-    chipsEl.innerHTML = '';
     cardsEl.innerHTML = `
       <div class="worktime-warning">
         <p class="worktime-warning__text">
@@ -1249,21 +1178,8 @@ function renderResults() {
       <span class="stat-value">${found.length}</span>&nbsp;passende Stellen
     </span>`;
 
-  // Aktive Filter-Chips
+  // Aktive Einschränkungen (nur für das Badge im Filter-Header)
   const chips = getActiveChips();
-  if (chips.length > 0) {
-    chipsEl.innerHTML = chips.map(c => `
-      <span class="chip">
-        ${c.label}
-        <span class="chip__remove" data-key="${c.key}" role="button" title="Filter entfernen">×</span>
-      </span>`).join('');
-    // Events für Chip-Remove-Buttons
-    chipsEl.querySelectorAll('.chip__remove').forEach(btn => {
-      btn.addEventListener('click', () => removeChip(btn.dataset.key));
-    });
-  } else {
-    chipsEl.innerHTML = '';
-  }
 
   // Badge im Filter-Header (Anzahl aktiver Einschränkungen)
   const badge = document.getElementById('filter-badge');
@@ -1327,7 +1243,9 @@ function renderResults() {
       </div>`;
   }
 
-  cardsEl.innerHTML = html + loadMoreHtml;
+  const shownTotal = (state.dataSource === 'real' && baTotal !== null) ? baTotal : found.length;
+  const shownHtml = `<div class="shown-info">${visible.length} / ${shownTotal} angezeigt</div>`;
+  cardsEl.innerHTML = shownHtml + html + loadMoreHtml;
   bindLoadMore();
 
   const allBtn = document.getElementById('btn-show-all');

@@ -145,14 +145,14 @@ test('[simuliert] UI: Ein Schalter für Schicht-/Nacht-/Wochenendarbeit (kein se
   assert.doesNotMatch(await s.text(), /Walter-Fach-Kraft/);
 });
 
-test('[simuliert] UI: Chip "Keine Schicht-/Nacht-/Wochenendarbeit" erscheint einmal, × hebt den Filter auf', { skip }, async t => {
+test('[simuliert] UI: Unter den Treffern gibt es keine wegklickbaren Filter-Chips mehr; Badge zählt weiter', { skip }, async t => {
   const s = await session(t);
   await s.search();
-  const chips = () => s.page.evaluate(() => [...document.querySelectorAll('#results-chips .chip')].map(c => c.innerText.replace('×', '').trim()));
-  assert.equal((await chips()).filter(c => /Schicht|Nacht/.test(c)).length, 1);
-  await s.page.click('.chip__remove[data-key="showShift"]'); await s.page.waitForTimeout(500);
+  assert.equal(await s.page.locator('.chip, .chip__remove, #results-chips').count(), 0);
+  assert.equal((await s.page.locator('#filter-badge').innerText()).trim(), '2');   // Schicht-Filter + Radius
+  await s.openConditions();                                                        // Schicht-Filter per Schalter aufheben
   assert.match(await s.text(), /Walter-Fach-Kraft/);
-  assert.equal((await chips()).filter(c => /Schicht|Nacht/.test(c)).length, 0);
+  assert.equal((await s.page.locator('#filter-badge').innerText()).trim(), '1');
 });
 
 test('[simuliert] UI: Reise-/Rufbereitschaft sind entfernt (Schalter und Chips)', { skip }, async t => {
@@ -224,7 +224,7 @@ test('[simuliert] UI: Bei Testdaten-Fallback gibt es keinen Nachladen-Knopf', { 
   assert.equal(await s.page.locator('#btn-load-more').count(), 0);
 });
 
-test('[simuliert] UI: Schalter "Suchwort streng prüfen" blendet BA-Treffer ohne Suchwort aus, Chip und × funktionieren', { skip }, async t => {
+test('[simuliert] UI: Schalter "Suchwort streng prüfen" blendet BA-Treffer ohne Suchwort aus und lässt sich wieder abschalten', { skip }, async t => {
   const s = await session(t);
   s.extraJob = true;
   await s.openConditions(); await s.search();
@@ -233,8 +233,7 @@ test('[simuliert] UI: Schalter "Suchwort streng prüfen" blendet BA-Treffer ohne
   assert.equal(await passende(), 4);                       // Standard: BA entscheidet, nichts wird ausgeblendet
   await s.toggle('strictQuery');
   assert.equal(await passende(), 3);                       // Mechatroniker ohne Suchwort fällt weg
-  assert.match(await s.text(), /Suchwort streng geprüft/);
-  await s.page.click('.chip__remove[data-key="strictQuery"]'); await s.page.waitForTimeout(500);
+  await s.toggle('strictQuery');
   assert.equal(await passende(), 4);
   assert.equal(await s.checked('strictQuery'), false);
   assert.equal(s.reqs.length, 1);                          // rein lokal, keine neue BA-Anfrage
@@ -353,4 +352,15 @@ test('[simuliert] UI: Reset bei aktivem Ausbildungs-Schalter wiederholt die letz
   await s.page.click('#btn-reset'); await s.page.waitForTimeout(1200);
   assert.equal(s.reqs.at(-1).has('angebotsart'), false);
   assert.equal(await s.checked('hideTraining'), false);
+});
+
+test('[simuliert] UI: Zähler "N / M angezeigt" folgt "Weitere 5 anzeigen" und "Alle anzeigen"', { skip }, async t => {
+  const s = await session(t); s.bulk = 230;
+  await s.openConditions(); await s.search();
+  const info = () => s.page.locator('.shown-info').innerText();
+  assert.equal((await info()).trim(), '5 / 230 angezeigt');
+  await s.page.click('#btn-show-more'); await s.page.waitForTimeout(300);
+  assert.equal((await info()).trim(), '10 / 230 angezeigt');
+  await s.page.click('#btn-show-all'); await s.page.waitForTimeout(500);
+  assert.equal((await info()).trim(), '100 / 230 angezeigt');
 });

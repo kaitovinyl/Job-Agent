@@ -1159,6 +1159,8 @@ function renderResults() {
   const hidden     = total - found.length;
 
   // Statistik-Zeile
+  // Sind noch nicht alle BA-Treffer geladen, gelten Ausblendung und "passende" nur für die geladenen
+  const partial = state.dataSource === 'real' && baTotal !== null && total < Math.min(baTotal, BA_MAX_RESULTS);
   const baTotalHtml = (state.dataSource === 'real' && baTotal !== null) ? `
     <span class="stat-item">
       <span class="stat-dot stat-dot--total"></span>
@@ -1167,7 +1169,7 @@ function renderResults() {
   statsEl.innerHTML = baTotalHtml + `
     <span class="stat-item">
       <span class="stat-dot stat-dot--total"></span>
-      <span class="stat-value">${total}</span>&nbsp;Stellen geprüft
+      <span class="stat-value">${total}</span>&nbsp;Stellen geladen
     </span>
     <span class="stat-item">
       <span class="stat-dot stat-dot--hidden"></span>
@@ -1175,7 +1177,7 @@ function renderResults() {
     </span>
     <span class="stat-item">
       <span class="stat-dot stat-dot--found"></span>
-      <span class="stat-value">${found.length}</span>&nbsp;passende Stellen
+      <span class="stat-value">${found.length}</span>&nbsp;passende Stellen${partial ? ' (von den geladenen)' : ''}
     </span>`;
 
   // Aktive Einschränkungen (nur für das Badge im Filter-Header)

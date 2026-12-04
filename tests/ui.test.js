@@ -162,7 +162,7 @@ test('[simuliert] UI: Reise-/Rufbereitschaft sind entfernt (Schalter und Chips)'
   assert.doesNotMatch(await s.page.evaluate(() => document.body.innerText), /Reisebereitschaft|Rufbereitschaft/);
 });
 
-const geprueft = async s => Number((await s.text()).match(/(\d+)\s+Stellen geprüft/)[1]);
+const geprueft = async s => Number((await s.text()).match(/(\d+)\s+Stellen geladen/)[1]);
 
 test('[simuliert] UI: Erste Anfrage holt 100 Stellen, Knopf "Weitere Stellen von der BA laden" zeigt Stand', { skip }, async t => {
   const s = await session(t);
@@ -363,4 +363,12 @@ test('[simuliert] UI: Zähler "N / M angezeigt" folgt "Weitere 5 anzeigen" und "
   assert.equal((await info()).trim(), '10 / 230 angezeigt');
   await s.page.click('#btn-show-all'); await s.page.waitForTimeout(500);
   assert.equal((await info()).trim(), '100 / 230 angezeigt');
+});
+
+test('[simuliert] UI: "passende Stellen" nennt "(von den geladenen)", solange nicht alle BA-Treffer geladen sind', { skip }, async t => {
+  const s = await session(t); s.bulk = 150;
+  await s.openConditions(); await s.search();
+  assert.match(await s.text(), /passende Stellen \(von den geladenen\)/);
+  await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1500);
+  assert.doesNotMatch(await s.text(), /von den geladenen/);
 });

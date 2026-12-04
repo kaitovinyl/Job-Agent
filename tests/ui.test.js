@@ -171,7 +171,7 @@ test('[simuliert] UI: Erste Anfrage holt 100 Stellen, Knopf "Weitere Stellen von
   assert.equal(s.reqs[0].has('page'), false);
   assert.match(await s.text(), /3 von 574 BA-Treffern geladen/);
   assert.match(await s.text(), /Nächste 100 laden/);
-  assert.match(await s.text(), /Alle 571 laden/);
+  assert.match(await s.text(), /Alle restlichen laden/);
 });
 
 test('[simuliert] UI: Nachladen holt page=2 mit gleicher Suche und hängt Stellen an', { skip }, async t => {
@@ -269,7 +269,7 @@ test('[simuliert] UI: "Alle laden" hält bei der Obergrenze von 1000 Stellen an'
   const s = await session(t);
   s.bulk = 5000;
   await s.openConditions(); await s.search();
-  assert.match(await s.text(), /Bis 1000 Stellen laden/);
+  assert.match(await s.text(), /Restliche laden \(bis 1000\)/);
   await s.page.click('#btn-load-all'); await s.page.waitForTimeout(6000);
   assert.equal(s.reqs.length, 10);
   assert.equal(await geprueft(s), 1000);
@@ -357,7 +357,7 @@ test('[simuliert] UI: Reset bei aktivem Ausbildungs-Schalter wiederholt die letz
 test('[simuliert] UI: Zähler "N / M angezeigt" folgt "Weitere 5 anzeigen" und "Alle anzeigen"', { skip }, async t => {
   const s = await session(t); s.bulk = 230;
   await s.openConditions(); await s.search();
-  const info = () => s.page.locator('.shown-info').innerText();
+  const info = () => s.page.locator('.shown-info').first().innerText();
   assert.equal((await info()).trim(), '5 / 230 angezeigt');
   await s.page.click('#btn-show-more'); await s.page.waitForTimeout(300);
   assert.equal((await info()).trim(), '10 / 230 angezeigt');
@@ -365,10 +365,47 @@ test('[simuliert] UI: Zähler "N / M angezeigt" folgt "Weitere 5 anzeigen" und "
   assert.equal((await info()).trim(), '100 / 230 angezeigt');
 });
 
-test('[simuliert] UI: "passende Stellen" nennt "(von den geladenen)", solange nicht alle BA-Treffer geladen sind', { skip }, async t => {
+test('[simuliert] UI: Hinweis "Zahlen nicht exakt", solange nicht alle BA-Treffer geladen sind', { skip }, async t => {
   const s = await session(t); s.bulk = 150;
   await s.openConditions(); await s.search();
-  assert.match(await s.text(), /passende Stellen \(von den geladenen\)/);
+  assert.match(await s.page.locator('#results-stats').innerText(), /Zahlen nicht exakt: erst 100 von 150 Stellen geladen/);
   await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1500);
-  assert.doesNotMatch(await s.text(), /von den geladenen/);
+  assert.doesNotMatch(await s.page.locator('#results-stats').innerText(), /nicht exakt/);
+});
+
+test('[simuliert] UI: Zähler steht oben und unten (über den Lade-Knöpfen)', { skip }, async t => {
+  const s = await session(t); s.bulk = 230;
+  await s.openConditions(); await s.search();
+  const infos = await s.page.locator('.shown-info').allInnerTexts();
+  assert.deepEqual(infos.map(x => x.trim()), ['5 / 230 angezeigt', '5 / 230 angezeigt']);
+  const y = sel => s.page.locator(sel).first().evaluate(e => e.getBoundingClientRect().top);
+  assert.ok(await y('.shown-info >> nth=1') < await y('#btn-load-more'));
+});
+
+test('[simuliert] UI: Lade-Knöpfe stehen nebeneinander in einer Zeile (320 und 412 px Breite)', { skip }, async t => {
+  const s = await session(t); s.bulk = 574;
+  await s.openConditions();
+  for (const w of [320, 412]) {
+    await s.page.setViewportSize({ width: w, height: 800 });
+    await s.search();
+    const a = await s.page.locator('#btn-load-more').boundingBox(), b = await s.page.locator('#btn-load-all').boundingBox();
+    assert.ok(Math.abs(a.y - b.y) < 2, `${w}px: Knöpfe nicht in einer Zeile`);
+    assert.ok(a.x + a.width <= w && b.x + b.width <= w, `${w}px: Knopf ragt über den Rand`);
+    assert.match(await s.page.locator('#btn-load-all').innerText(), /Alle restlichen laden/);
+  }
+});
+
+test('[simuliert] UI: Nach-oben-Knopf erscheint erst nach dem Scrollen und scrollt zum Anfang der Trefferbox', { skip }, async t => {
+  const s = await session(t); s.bulk = 100;
+  await s.openConditions(); await s.search();
+  await s.page.click('#btn-show-all'); await s.page.waitForTimeout(500);
+  const visible = () => s.page.locator('#btn-top').isVisible();
+  await s.page.evaluate(() => window.scrollTo(0, 0)); await s.page.waitForTimeout(300);
+  assert.equal(await visible(), false);
+  await s.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await s.page.waitForTimeout(400);
+  assert.equal(await visible(), true);
+  await s.page.click('#btn-top'); await s.page.waitForTimeout(1500);
+  const top = await s.page.locator('#results-section').evaluate(e => Math.round(e.getBoundingClientRect().top));
+  assert.ok(Math.abs(top) <= 3, `Trefferbox-Anfang liegt bei ${top}px`);
+  assert.equal(await visible(), false);
 });

@@ -409,3 +409,10 @@ test('[simuliert] UI: Nach-oben-Knopf erscheint erst nach dem Scrollen und scrol
   assert.ok(Math.abs(top) <= 3, `Trefferbox-Anfang liegt bei ${top}px`);
   assert.equal(await visible(), false);
 });
+
+test('[simuliert] UI: Seitenfuß behauptet nicht mehr "Testbetrieb / keine echten Stellenangebote"', { skip }, async t => {
+  const s = await session(t);
+  const f = await s.page.locator('.footer').innerText();
+  assert.doesNotMatch(f, /Testbetrieb|Keine echten/);
+  assert.match(f, /Bundesagentur für Arbeit/);
+});

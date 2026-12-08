@@ -24,9 +24,17 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
 5. Merkliste: Einträge nach 60 Tagen löschen.
 6. Nachrichten enthalten auch einen Link zur App.
 
+## Weitere Entscheidungen (Stand 08.12.)
+- Funde-Archiv in der App: ja. Funde je Tag, 60 Tage lang.
+- Status je Fund: Neu / Vielleicht / Erledigt / Papierkorb (Papierkorb löscht nach 30 Tagen). Weitere Status offen.
+- Highlight: Neu (heute/gestern erstveröffentlicht) gewünscht. Unbefristet ist KEIN Highlight (wird vorausgesetzt).
+  Nah dran nur relativ (z. B. im inneren Drittel des Radius). Weitere Kriterien offen.
+- Absicht: Später sollen einige Freunde das Tool nutzen. Datenmodell daher von Anfang an je Nutzer anlegen.
+
 ## Offen
-- Highlights: Kriterien festlegen (Vorschlag: weiche Wunschkriterien je Suche, siehe Gespräch).
-- Funde-Archiv in der App (Funde je Tag, Status neu/gemerkt/erledigt): Nutzer entscheidet.
+- Highlights: übrige Kriterien und Schwelle festlegen.
+- Mehrnutzer: Anmeldeweg (Telegram-Login vs. persönliche Codes), Obergrenzen (Nutzer/Suchen), Datenschutz-Hinweis an Freunde.
+- Merkliste: Vorschlag, statt fester 60 Tage 30 Tage nach dem letzten Auftauchen bei der BA löschen (sonst droht erneute Meldung).
 
 ## Schritte (jeweils getestet, auf den Entwicklungszweig gepusht)
 1. Gemeinsame Filterdatei (Browser + Server) mit Vergleichstest alt/neu, keine neue Funktion.

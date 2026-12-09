@@ -2,6 +2,19 @@
 
 Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 
+## ⏰ Datenschutz bei Nutzung durch Freunde
+- **Erinnerung fällig:** Bevor Freunde eingeladen werden, spätestens wenn der Benachrichtigungsdienst
+  fertig ist oder kurz davor steht (vor Schritt 5 in `PLAN-benachrichtigung.md`). Den Nutzer dann ausdrücklich erinnern.
+- **Thema:** Es werden Telegram-Kennungen und Suchverhalten (Suchen, Filter, Funde) von Freunden gespeichert.
+  Freunde vorher darüber informieren, so wenig Daten wie möglich speichern, Funktion „Konto löschen" anbieten
+  (löscht Suchen, Funde, Merkliste, Telegram-Kennung). Keine Rechtsberatung, bei Zweifeln selbst klären.
+
+## ⏰ Vercel-Nutzungsbedingungen: Nutzung durch Freunde
+- **Erinnerung fällig:** gleicher Zeitpunkt wie oben (vor Freunde-Einladung / vor Schritt 5).
+- **Thema:** Ob der kostenlose Vercel-Tarif (Hobby) die Nutzung durch Dritte erlaubt, steht in den gelesenen
+  Doku-Seiten (Hobby-Plan, Fair-Use) nicht eindeutig. Nutzungsbedingungen / Fair-Use-Regeln von Vercel selbst lesen.
+  Geprüfte Mengengrenzen (Hobby): 4 CPU-Stunden, 1 Mio. Funktionsaufrufe pro Monat.
+
 ## Telegram-Nachrichten: Link zur App
 - **Wunsch:** Jede Benachrichtigung enthält zusätzlich einen Link zur App (Seite mit den Funden des Laufs),
   neben den Links zu den einzelnen Originalanzeigen.

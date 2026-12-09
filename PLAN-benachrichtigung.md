@@ -31,10 +31,26 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
   Nah dran nur relativ (z. B. im inneren Drittel des Radius). Weitere Kriterien offen.
 - Absicht: Später sollen einige Freunde das Tool nutzen. Datenmodell daher von Anfang an je Nutzer anlegen.
 
+## Stand 09.12. – entschieden
+- Anmeldung über Telegram (Bot-Link „/login" mit Einmal-Link statt Passwort/Code). Ersetzt `ADMIN_CODE`.
+- Merkliste: Eintrag löschen 30 Tage nach dem letzten Auftauchen in den BA-Ergebnissen.
+- Grenzen für den Anfang: 5 Nutzer, 3 Suchen je Nutzer.
+- Funde: Kategorien als **Tabs** (Neu / Vielleicht / Erledigt / Papierkorb), zwischen den Tabs per Wischen links/rechts
+  wechselbar, Tippen auf den Tab geht auch. Papierkorb löscht nach 30 Tagen.
+- Highlights (zunächst als Test): Neu, Nah (inneres Drittel des Radius), Wunschwort. Schwelle: mindestens 2 erfüllt (Annahme, bestätigen).
+  Wunschwörter gibt es in der App noch nicht (neu: Liste je Suche, geprüft in Titel und Beruf; die BA liefert keine Beschreibung).
+- Backlog mit Erinnerung: Datenschutz bei Freunden, Vercel-Bedingungen (siehe `BACKLOG.md`, ⏰).
+
+## Geprüft am 09.12. (Original-Docs)
+- Upstash Redis Free: 250 MB Daten, 10 GB Bandbreite/Monat, 500.000 Befehle/Monat, 1 Gratis-Datenbank. Mit Kreditkarte
+  wird auf Pay-as-you-go umgestellt, daher keine Karte eingeben. Verhalten bei Erreichen der Gratis-Grenzen nicht gelesen.
+- Telegram: Webhook nur über HTTPS (Ports 443/80/88/8443), Prüfung per Header `X-Telegram-Bot-Api-Secret-Token`;
+  Webhook und `getUpdates` schließen sich aus; Deep-Link `https://t.me/<bot>?start=<Parameter>` (A–Z a–z 0–9 _ -, max. 64 Zeichen);
+  Nachricht max. 4096 Zeichen; höchstens ca. 1 Nachricht/Sekunde je Chat, ca. 30/Sekunde insgesamt.
+
 ## Offen
-- Highlights: übrige Kriterien und Schwelle festlegen.
-- Mehrnutzer: Anmeldeweg (Telegram-Login vs. persönliche Codes), Obergrenzen (Nutzer/Suchen), Datenschutz-Hinweis an Freunde.
-- Merkliste: Vorschlag, statt fester 60 Tage 30 Tage nach dem letzten Auftauchen bei der BA löschen (sonst droht erneute Meldung).
+- Highlights: Schwelle bestätigen; weitere Kriterien später.
+- Merkliste ist entschieden (siehe oben).
 
 ## Schritte (jeweils getestet, auf den Entwicklungszweig gepusht)
 1. Gemeinsame Filterdatei (Browser + Server) mit Vergleichstest alt/neu, keine neue Funktion.

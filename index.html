@@ -352,6 +352,48 @@
     ::-webkit-scrollbar-track { background: var(--bg-base); }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
 
+    /* Konto, Anmeldung, automatische Suchen */
+    [hidden] { display: none !important; }
+    .account-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm);
+      font-size: .8125rem; color: var(--text-secondary); margin: 0 0 var(--space-md);
+      padding: var(--space-sm) var(--space-md); background: var(--bg-surface);
+      border: 1px solid var(--border); border-radius: var(--radius-md);
+    }
+    .account-bar strong { color: var(--text-primary); }
+    .link-btn { background: none; border: none; color: var(--accent-hover); font: inherit; cursor: pointer; padding: 4px; }
+    .btn-secondary {
+      width: 100%; padding: 12px; margin-top: var(--space-sm); background: none;
+      border: 1px solid var(--accent); border-radius: var(--radius-md); color: var(--accent-hover);
+      font-size: .9375rem; font-weight: 600; font-family: inherit; cursor: pointer;
+    }
+    .btn-secondary:disabled { opacity: .5; cursor: default; }
+    .edit-banner {
+      display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm);
+      margin-bottom: var(--space-md); padding: var(--space-sm) var(--space-md);
+      background: var(--accent-dim); border: 1px solid var(--accent); border-radius: var(--radius-md);
+      font-size: .8125rem; color: var(--text-primary);
+    }
+    .save-panel { margin-top: var(--space-sm); padding: var(--space-md); background: var(--bg-surface);
+      border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .save-panel .input-field { padding-left: 12px; margin-bottom: var(--space-sm); }
+    .save-panel .hint { font-size: .75rem; color: var(--text-muted); margin: -4px 0 var(--space-sm); }
+    .row-btns { display: flex; gap: var(--space-sm); }
+    .row-btns > button { flex: 1 1 0; min-width: 0; margin-top: 0; }
+    .form-msg { font-size: .8125rem; margin-top: var(--space-sm); color: var(--text-secondary); }
+    .form-msg.error { color: var(--danger); }
+    .auto-card h2 { font-size: 1rem; margin-bottom: var(--space-xs); }
+    .auto-card .sub { font-size: .8125rem; color: var(--text-muted); margin-bottom: var(--space-md); }
+    .auto-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md);
+      margin-bottom: var(--space-sm); background: var(--bg-surface); }
+    .auto-item__head { display: flex; justify-content: space-between; gap: var(--space-sm); align-items: baseline; }
+    .auto-item__name { font-weight: 700; overflow-wrap: anywhere; }
+    .auto-item__status { font-size: .75rem; color: var(--success); white-space: nowrap; }
+    .auto-item__status.paused { color: var(--text-muted); }
+    .auto-item__line { font-size: .8125rem; color: var(--text-secondary); margin-top: 4px; overflow-wrap: anywhere; }
+    .auto-item .row-btns { margin-top: var(--space-sm); }
+    .auto-item .row-btns button { padding: 8px 4px; font-size: .8125rem; }
+
     /* Responsive */
     @media (max-width: 400px) {
       .toggle-grid { grid-template-columns: 1fr; }
@@ -374,8 +416,23 @@
     <p class="header__subtitle">Nur die Stellen, die wirklich zu dir passen.</p>
   </header>
 
+  <!-- ========== KONTO / ANMELDUNG ========== -->
+  <div class="account-bar" id="account-bar" hidden>
+    <span>Angemeldet als <strong id="account-name"></strong></span>
+    <button class="link-btn" id="btn-logout" type="button">Abmelden</button>
+  </div>
+  <section class="search-card" id="login-card" hidden>
+    <p style="margin-bottom: var(--space-md)">Anmelden für automatische Suchen und Telegram-Benachrichtigungen.</p>
+    <button class="btn-primary" id="btn-login" type="button">Anmelden</button>
+    <p class="form-msg" id="login-msg" aria-live="polite"></p>
+  </section>
+
   <!-- ========== SUCHKARTE ========== -->
   <section class="search-card">
+    <div class="edit-banner" id="edit-banner" hidden>
+      <span>Du bearbeitest: <strong id="edit-name"></strong></span>
+      <button class="link-btn" id="btn-edit-cancel" type="button">Abbrechen</button>
+    </div>
     <div class="input-group">
       <label class="input-label" for="q">Beruf oder Suchbegriff</label>
       <div class="input-wrapper">
@@ -412,6 +469,19 @@
     </div>
 
     <button class="btn-primary" id="btn-search">Jobs finden</button>
+    <button class="btn-secondary" id="btn-save-auto" type="button" hidden>Als automatische Suche speichern</button>
+    <div class="save-panel" id="save-panel" hidden>
+      <label class="input-label" for="sv-name">Name der Suche</label>
+      <input class="input-field" id="sv-name" type="text" maxlength="40" placeholder="z. B. Mechaniker München" autocomplete="off" />
+      <label class="input-label" for="sv-wish">Wunschwörter (für Highlights)</label>
+      <input class="input-field" id="sv-wish" type="text" placeholder="z. B. SPS, Hydraulik" autocomplete="off" />
+      <p class="hint">Mit Komma trennen. Gespeichert werden Suchbegriff, Ort, Umkreis und alle Filter wie gerade eingestellt.</p>
+      <div class="row-btns">
+        <button class="btn-secondary" id="sv-cancel" type="button">Abbrechen</button>
+        <button class="btn-primary" id="sv-ok" type="button">Speichern</button>
+      </div>
+      <p class="form-msg" id="sv-msg" aria-live="polite"></p>
+    </div>
   </section>
 
   <!-- ========== FILTERBEREICH ========== -->
@@ -558,6 +628,14 @@
     <div id="data-source-banner" aria-live="polite"></div>
     <div class="results-stats" id="results-stats" aria-live="polite"></div>
     <div id="job-cards"></div>
+  </section>
+
+  <!-- ========== AUTOMATISCHE SUCHEN ========== -->
+  <section class="search-card auto-card" id="auto-card" hidden>
+    <h2>Automatische Suchen</h2>
+    <p class="sub" id="auto-sub"></p>
+    <div id="auto-list"></div>
+    <p class="form-msg" id="auto-msg" aria-live="polite"></p>
   </section>
 
   <footer class="footer">Job-Agent · Stellenangebote der Bundesagentur für Arbeit (bei Ausfall: Testdaten, siehe Hinweis oben)</footer>
@@ -1442,6 +1520,212 @@ document.getElementById('btn-search').addEventListener('click', triggerSearch);
     if (e.key === 'Enter') triggerSearch();
   });
 });
+
+/* ======================================================
+ * 13a. KONTO, ANMELDUNG UND AUTOMATISCHE SUCHEN
+ *      Anmeldung über Einmal-Link aus dem Telegram-Bot (?login=...).
+ *      Der Link wird erst beim Tippen auf "Anmelden" eingelöst (POST), nie automatisch.
+ * ====================================================== */
+const SESSION_KEY = 'jobagent.session';
+const sessionStore = {
+  get()  { try { return localStorage.getItem(SESSION_KEY); } catch { return null; } },
+  set(v) { try { localStorage.setItem(SESSION_KEY, v); } catch { /* privat / gesperrt */ } },
+  clear() { try { localStorage.removeItem(SESSION_KEY); } catch { /* egal */ } },
+};
+let account = null;          // { uid, name, isAdmin } oder null
+let autoSearches = [];
+let autoMax = 3;
+let editingId = null;        // ID der Suche, die gerade bearbeitet wird
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $id = id => document.getElementById(id);
+
+async function apiCall(path, { method = 'GET', body, auth = true } = {}) {
+  const s = auth ? sessionStore.get() : null;
+  const headers = {};
+  if (s) headers.Authorization = 'Bearer ' + s;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const r = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  let j = null;
+  try { j = await r.json(); } catch { /* keine JSON-Antwort */ }
+  if (r.status === 401 && auth && s) { sessionStore.clear(); account = null; renderAccount(); }
+  if (!r.ok || !j) { const e = new Error((j && j.error) || `Fehler ${r.status}`); e.status = r.status; throw e; }
+  return j;
+}
+
+function renderAccount() {
+  const on = !!account;
+  $id('account-bar').hidden = !on;
+  $id('btn-save-auto').hidden = !on;
+  $id('auto-card').hidden = !on;
+  if (on) $id('account-name').textContent = account.name;
+  else { $id('save-panel').hidden = true; setEditing(null); }
+}
+
+function currentSearchInput() {
+  return {
+    query: $id('q').value, location: $id('loc').value, radius: state.radius,
+    filters: { contract: state.contract, fullTime: state.fullTime, partTime: state.partTime, showShift: state.showShift,
+      hideTemp: state.hideTemp, hideRecruiter: state.hideRecruiter, hideTraining: state.hideTraining, strictQuery: state.strictQuery },
+  };
+}
+
+function filterLabels(f) {
+  const l = [];
+  if (f.contract === 'permanent') l.push('nur unbefristet');
+  if (f.contract === 'fixed_term') l.push('nur befristet');
+  if (f.fullTime && !f.partTime) l.push('nur Vollzeit');
+  if (!f.fullTime && f.partTime) l.push('nur Teilzeit');
+  if (!f.showShift) l.push('ohne Schicht/Nacht/Wochenende');
+  if (f.hideTemp) l.push('ohne Zeitarbeit');
+  if (f.hideRecruiter) l.push('ohne Personalvermittlung');
+  if (f.hideTraining) l.push('ohne Ausbildung/Praktika');
+  if (f.strictQuery) l.push('Suchwort streng');
+  return l.length ? l.join(', ') : 'keine Filter';
+}
+
+function renderAutoList() {
+  $id('auto-sub').textContent = `${autoSearches.length} von ${autoMax} – Telegram-Benachrichtigung ist noch nicht aktiv (folgt).`;
+  $id('auto-list').innerHTML = autoSearches.length === 0
+    ? '<p class="auto-item__line">Noch keine. Stell oben eine Suche mit Filtern ein und tippe auf „Als automatische Suche speichern".</p>'
+    : autoSearches.map(s => `
+      <div class="auto-item" data-id="${esc(s.id)}">
+        <div class="auto-item__head">
+          <span class="auto-item__name">${esc(s.name)}</span>
+          <span class="auto-item__status${s.active ? '' : ' paused'}">${s.active ? '● aktiv' : '❚❚ pausiert'}</span>
+        </div>
+        <div class="auto-item__line">${esc(s.query)} · ${esc(s.location)} · ${esc(s.radius)} km</div>
+        <div class="auto-item__line">Filter: ${esc(filterLabels(s.filters))}</div>
+        <div class="auto-item__line">Wunschwörter: ${s.wishWords.length ? esc(s.wishWords.join(', ')) : '–'}</div>
+        <div class="row-btns">
+          <button class="btn-secondary" data-act="edit" type="button">Bearbeiten</button>
+          <button class="btn-secondary" data-act="toggle" type="button">${s.active ? 'Pausieren' : 'Fortsetzen'}</button>
+          <button class="btn-secondary" data-act="delete" type="button">Löschen</button>
+        </div>
+      </div>`).join('');
+}
+
+async function loadAutoSearches() {
+  try {
+    const j = await apiCall('/api/searches');
+    autoSearches = j.searches; autoMax = j.max || 3;
+    $id('auto-msg').textContent = '';
+  } catch (e) {
+    $id('auto-msg').textContent = e.message; $id('auto-msg').className = 'form-msg error';
+  }
+  renderAutoList();
+}
+
+function setEditing(s) {
+  editingId = s ? s.id : null;
+  $id('edit-banner').hidden = !s;
+  if (s) $id('edit-name').textContent = s.name;
+  $id('btn-save-auto').textContent = s ? 'Änderungen speichern' : 'Als automatische Suche speichern';
+}
+
+// Lädt eine gespeicherte Suche in Suchmaske und Filter (wie von Hand eingestellt)
+function loadIntoForm(s) {
+  $id('q').value = s.query; $id('loc').value = s.location;
+  state.radius = s.radius;
+  document.querySelectorAll('.radius-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.radius, 10) === s.radius));
+  state.contract = s.filters.contract;
+  const radio = { egal: 'c-egal', permanent: 'c-perm', fixed_term: 'c-fixed' }[s.filters.contract];
+  if (radio) $id(radio).checked = true;
+  for (const k of ['fullTime', 'partTime', 'showShift', 'hideTemp', 'hideRecruiter', 'hideTraining', 'strictQuery']) {
+    state[k] = s.filters[k]; syncToggleUI(k, s.filters[k]);
+  }
+  state.showNight = s.filters.showShift;   // ein Schalter für Schicht/Nacht/Wochenende
+}
+
+function openSavePanel() {
+  const s = editingId && autoSearches.find(x => x.id === editingId);
+  $id('sv-name').value = s ? s.name : '';
+  $id('sv-wish').value = s ? s.wishWords.join(', ') : '';
+  $id('sv-msg').textContent = ''; $id('sv-msg').className = 'form-msg';
+  $id('save-panel').hidden = false;
+  $id('sv-name').focus();
+}
+
+async function saveAutoSearch() {
+  const body = { ...currentSearchInput(), name: $id('sv-name').value, wishWords: $id('sv-wish').value };
+  const btn = $id('sv-ok');
+  btn.disabled = true;
+  try {
+    if (editingId) await apiCall(`/api/searches?id=${encodeURIComponent(editingId)}`, { method: 'PUT', body });
+    else await apiCall('/api/searches', { method: 'POST', body });
+    $id('save-panel').hidden = true;
+    setEditing(null);
+    await loadAutoSearches();
+    $id('auto-msg').textContent = 'Gespeichert.'; $id('auto-msg').className = 'form-msg';
+    $id('auto-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    $id('sv-msg').textContent = e.message; $id('sv-msg').className = 'form-msg error';
+  } finally { btn.disabled = false; }
+}
+
+async function onAutoListClick(e) {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = btn.closest('.auto-item').dataset.id;
+  const s = autoSearches.find(x => x.id === id);
+  if (!s) return;
+  const act = btn.dataset.act;
+  if (act === 'edit') {
+    loadIntoForm(s); setEditing(s);
+    $id('save-panel').hidden = true;
+    document.querySelector('.search-card:not(#login-card)').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    triggerSearch();   // Treffer mit den geladenen Einstellungen zeigen
+    return;
+  }
+  try {
+    if (act === 'toggle') await apiCall(`/api/searches?id=${encodeURIComponent(id)}`, { method: 'PUT', body: { active: !s.active } });
+    if (act === 'delete') {
+      if (!confirm(`Automatische Suche „${s.name}" löschen?`)) return;
+      await apiCall(`/api/searches?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (editingId === id) setEditing(null);
+    }
+    await loadAutoSearches();
+  } catch (err) {
+    $id('auto-msg').textContent = err.message; $id('auto-msg').className = 'form-msg error';
+  }
+}
+
+async function initAccount() {
+  const params = new URLSearchParams(location.search);
+  const token = params.get('login');
+  if (token) {
+    $id('login-card').hidden = false;
+    $id('btn-login').addEventListener('click', async () => {
+      $id('btn-login').disabled = true;
+      try {
+        const j = await apiCall('/api/auth?action=login', { method: 'POST', body: { token }, auth: false });
+        sessionStore.set(j.session); account = j.user;
+        $id('login-card').hidden = true;
+        history.replaceState(null, '', location.pathname);   // Link aus der Adresszeile entfernen
+        renderAccount(); loadAutoSearches();
+      } catch (e) {
+        $id('login-msg').textContent = e.message; $id('login-msg').className = 'form-msg error';
+        $id('btn-login').disabled = false;
+      }
+    });
+  }
+  if (sessionStore.get()) {
+    try { account = (await apiCall('/api/auth?action=me')).user; } catch { account = null; }
+    renderAccount();
+    if (account) loadAutoSearches();
+  }
+}
+
+$id('btn-logout').addEventListener('click', async () => {
+  try { await apiCall('/api/auth?action=logout', { method: 'POST' }); } catch { /* lokal trotzdem abmelden */ }
+  sessionStore.clear(); account = null; autoSearches = []; renderAccount();
+});
+$id('btn-save-auto').addEventListener('click', openSavePanel);
+$id('sv-cancel').addEventListener('click', () => { $id('save-panel').hidden = true; });
+$id('sv-ok').addEventListener('click', saveAutoSearch);
+$id('btn-edit-cancel').addEventListener('click', () => { setEditing(null); $id('save-panel').hidden = true; });
+$id('auto-list').addEventListener('click', onAutoListClick);
+initAccount();
 
 /* ======================================================
  * 13b. NACH-OBEN-KNOPF (scrollt zum Anfang der Trefferbox)

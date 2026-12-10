@@ -27,3 +27,9 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
   und/oder Rufbereitschaft pro Stelle angibt. Falls ja: dem Nutzer melden und den Filter wieder einbauen.
 - **Hinweis zur Wiederherstellung:** Der frühere Code steht in der Git-Historie (Commit `3820e5f`,
   davor `c339eee`). Die Testdaten (`JOBS`) enthalten die Felder `travel` und `onCall` weiterhin.
+
+## Ausschlusswörter (nach dem Bot-Test, vom Nutzer gewünscht)
+- Unerwünschte Wörter ausblenden, für manuelle und automatische Suche (Entscheidung zu „beides“ offen).
+- Nur ganze Wörter in Titel/Beruf/Firma (BA liefert keinen Anzeigentext); `Wort*` für Wortanfänge.
+- Verneinungsschutz: „kein/keine/ohne/nicht“ direkt davor → nicht ausschließen (z. B. „– keine Zeitarbeit“).
+- Nichts verschwindet unbemerkt: „N durch Ausschlusswörter ausgeblendet (anzeigen)“. Max. 10 Wörter.

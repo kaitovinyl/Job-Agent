@@ -1,6 +1,6 @@
 # Plan: Automatische Benachrichtigung (Telegram)
 
-Stand: in Umsetzung. Schritt 1 fertig (`filters.js`), Schritt 2 Server-Teil fertig, Schritt 3 fertig (App: Anmeldung, automatische Suchen). Upstash ist in der Vorschau verbunden (live geprüft). Offen: Test-Bot einrichten, Ende-zu-Ende-Test mit echtem Login. Dient dazu, dass die Absprachen eine neue Sitzung überleben.
+Stand: in Umsetzung. Schritt 1 fertig (`filters.js`), Schritt 2 Server-Teil fertig, Schritt 3 fertig (App: Anmeldung, automatische Suchen). Upstash ist in der Vorschau verbunden (live geprüft), Tarif Free (vom Nutzer bestätigt). Offen: Test-Bot einrichten, Ende-zu-Ende-Test mit echtem Login. Dient dazu, dass die Absprachen eine neue Sitzung überleben.
 
 ## Ziel
 2× täglich neue BA-Stellen abrufen, mit den eigenen Filtern filtern und per Telegram melden.

@@ -109,3 +109,14 @@ test('[live] Hilfsdateien in api/_lib sind von außen nicht erreichbar', async t
   const skip = await guard(); if (skip) return t.skip(skip);
   for (const p of ['/api/_lib/redis', '/api/_lib/accounts', '/api/_lib/deps', '/api/_lib/telegram']) assert.equal(await st(p), 404, p);
 });
+
+test('[live] Automatische Suchen: /api/searches ohne gültige Anmeldung nie 200; falsche Methode 405', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  const fake = { authorization: 'Bearer ' + 'a'.repeat(64) };
+  const get = await st('/api/searches', { headers: fake });
+  const post = await st('/api/searches', { method: 'POST', headers: { ...fake, 'content-type': 'application/json' }, body: '{"query":"x","location":"y","radius":10}' });
+  t.diagnostic(`get=${get}, post=${post} (401 = Speicher erreichbar, 503 = Speicher fehlt)`);
+  assert.ok([401, 503].includes(get), `get: ${get}`);
+  assert.ok([401, 503].includes(post), `post: ${post}`);
+  assert.equal(await st('/api/searches', { method: 'PATCH' }), 405);
+});

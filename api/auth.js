@@ -12,26 +12,26 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const action = req.query && req.query.action;
   try {
-    const acc = accounts(getRedis());
+    const acc = () => accounts(getRedis());   // Speicher erst nach der Methodenprüfung ansprechen
     if (action === 'login') {
       if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
       let body = req.body;
       if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
-      const uid = await acc.consumeLoginToken(body && body.token);
-      const user = uid && await acc.getUser(uid);
+      const uid = await acc().consumeLoginToken(body && body.token);
+      const user = uid && await acc().getUser(uid);
       if (!user) return res.status(401).json({ error: 'Anmeldelink ungültig, abgelaufen oder schon benutzt. Schick dem Bot erneut /login.' });
-      const session = await acc.createSession(user.uid);
+      const session = await acc().createSession(user.uid);
       return res.status(200).json({ session, user: publicUser(user) });
     }
     if (action === 'me') {
       if (req.method !== 'GET') return res.status(405).json({ error: 'Method Not Allowed' });
-      const user = await acc.sessionUser(bearer(req));
+      const user = await acc().sessionUser(bearer(req));
       if (!user) return res.status(401).json({ error: 'Nicht angemeldet.' });
       return res.status(200).json({ user: publicUser(user) });
     }
     if (action === 'logout') {
       if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
-      await acc.deleteSession(bearer(req));
+      await acc().deleteSession(bearer(req));
       return res.status(200).json({ ok: true });
     }
     return res.status(400).json({ error: 'Unbekannte Aktion.' });

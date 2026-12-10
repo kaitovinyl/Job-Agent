@@ -50,7 +50,7 @@ async function handleMessage(msg, env, appUrl) {
       user = await acc.createUser(uid, name, true);
       return reply(`Willkommen, ${escapeHtml(name)}! Du bist als Admin eingerichtet.\n\n${HELP_ADMIN}`);
     }
-    if (!arg) return reply('Dieser Bot ist nur mit Einladung nutzbar. Bitte nutze den Einladungslink, den du bekommen hast.');
+    if (!arg) return reply(`Dieser Bot ist nur mit Einladung nutzbar. Bitte nutze den Einladungslink, den du bekommen hast.\n\n(Deine Telegram-Kennung: ${uid})`);
     if ((await acc.countUsers()) >= MAX_USERS) return reply('Leider ist die Höchstzahl an Nutzern erreicht. Bitte wende dich an die Person, die dich eingeladen hat.');
     if (!(await acc.consumeInvite(arg))) return reply('Diese Einladung ist ungültig, abgelaufen oder wurde schon benutzt.');
     user = await acc.createUser(uid, name, false);

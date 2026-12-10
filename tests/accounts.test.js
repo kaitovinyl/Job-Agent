@@ -67,6 +67,7 @@ test('[simuliert] Fremde: /start ohne oder mit falscher Einladung -> kein Konto;
   const w = world();
   await tgMsg('2002', '/start');
   assert.match(w.last().text, /nur mit Einladung/);
+  assert.match(w.last().text, /Deine Telegram-Kennung: 2002/);  // hilft dem Admin bei der Einrichtung
   await tgMsg('2002', '/start abcdefghijklmnopqrstuv');
   assert.match(w.last().text, /ungültig/);
   await tgMsg('2002', '/login');
@@ -222,4 +223,12 @@ test('[simuliert] Login-Link gleichzeitig zweimal eingelöst: nur der Aufruf, de
   assert.equal(await accounts(racing).consumeLoginToken('a'.repeat(32)), null);
   const winner = { async cmd() { return null; }, async pipeline() { return ['1001', 1]; } };
   assert.equal(await accounts(winner).consumeLoginToken('a'.repeat(32)), '1001');
+});
+
+test('[simuliert] Auth: falsche Methode -> 405 auch ohne eingerichteten Speicher (Methode wird zuerst geprüft)', async () => {
+  setDepsForTests({ redis: { async cmd() { throw new Error('nicht eingerichtet'); }, async pipeline() { throw new Error('x'); } } });
+  assert.equal((await call(auth, { method: 'GET', query: { action: 'login', token: 'x' } })).code, 405);
+  assert.equal((await call(auth, { method: 'POST', query: { action: 'me' } })).code, 405);
+  assert.equal((await call(auth, { method: 'GET', query: { action: 'logout' } })).code, 405);
+  assert.equal((await call(auth, { method: 'GET', query: { action: 'quatsch' } })).code, 400);
 });

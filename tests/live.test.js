@@ -82,3 +82,30 @@ test('[live] angebotsart=1 liefert weniger Treffer und nur Stellenart ARBEIT (ke
   const arten = [...new Set(j.ergebnisliste.map(x => x.stellenangebotsart))];
   assert.deepEqual(arten, ['ARBEIT'], `gefundene Arten: ${arten}`);
 });
+
+// --- Konten / Telegram-Login (Schritt 2). Solange Speicher/Bot nicht eingerichtet sind, müssen die
+// Endpunkte sauber ablehnen; danach ebenfalls (ohne gültige Anmeldung). Nie 200 ohne Berechtigung.
+const st = async (path, init) => (await fetch(`${BASE}${path}`, { redirect: 'manual', ...init })).status;
+
+test('[live] Konten: /api/auth ohne Anmeldung -> 401 (eingerichtet) oder 503 (Speicher fehlt), nie 200', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  const me = await st('/api/auth?action=me');
+  const login = await st('/api/auth?action=login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 'a'.repeat(32) }) });
+  t.diagnostic(`me=${me}, login=${login}`);
+  assert.ok([401, 503].includes(me), `me: ${me}`);
+  assert.ok([401, 503].includes(login), `login: ${login}`);
+  assert.equal(await st('/api/auth?action=login&token=x'), 405);   // Einlösen per GET ist gesperrt
+});
+
+test('[live] Telegram-Webhook ohne Geheimwort -> 401; Einrichtung ohne Schlüssel nie 200', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  assert.equal(await st('/api/telegram', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), 401);
+  const s = await st('/api/telegram-setup?key=falsch');
+  t.diagnostic(`telegram-setup=${s}`);
+  assert.ok([401, 500].includes(s), `setup: ${s}`);
+});
+
+test('[live] Hilfsdateien in api/_lib sind von außen nicht erreichbar', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  for (const p of ['/api/_lib/redis', '/api/_lib/accounts', '/api/_lib/deps', '/api/_lib/telegram']) assert.equal(await st(p), 404, p);
+});

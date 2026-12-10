@@ -20,7 +20,7 @@ function stubElement() {
 function loadApp({ fetchImpl } = {}) {
   const html = fs.readFileSync(INDEX, 'utf8');
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-  const code = scripts.find(s => s.includes('function mapBAJobToLocalFormat'));
+  const code = scripts.find(s => s.includes('function renderResults'));
   if (!code) throw new Error('Haupt-Skript in index.html nicht gefunden');
 
   const els = {};
@@ -36,6 +36,8 @@ function loadApp({ fetchImpl } = {}) {
     alert: () => {}, fetch: fetchImpl || (async () => { throw new Error('fetch nicht gemockt'); }),
   };
   vm.createContext(ctx);
+  // filters.js wird im Browser per <script src> vor dem Haupt-Skript geladen – hier genauso
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'filters.js'), 'utf8'), ctx);
   vm.runInContext(code + `
 ;globalThis.__app = { state, DEFAULTS, JOBS, filterJobs, mapBAJobToLocalFormat, buildTags, fetchBAJobs,
   setActive(j) { activeJobs = j; }, getBaTotal() { return baTotal; } };`, ctx);

@@ -16,3 +16,10 @@ Status: PASS, FAIL, NICHT TESTBAR, OFFEN (bekannte, noch nicht umgesetzte Punkte
 beim Umsetzen das `{ todo: ... }` entfernen).
 
 `fixtures/ba-sample.json` ist eine auf 3 Stellen und 5 Facetten gekürzte BA-Antwort (Umlaute korrigiert).
+
+## Vergleichstest der gemeinsamen Filterdatei (`filters.js`)
+- `filters-shared.test.js` vergleicht die Filter- und Mapping-Ergebnisse mit einem Fingerabdruck
+  (`fixtures/filter-golden.json`, 831 Filterkombinationen über 217 Stellen), der **vor** dem Auslagern
+  aus dem alten Code erzeugt wurde.
+- Ändert sich das Filterverhalten **absichtlich**, den Fingerabdruck neu erzeugen:
+  `node tests/tools/make-filter-golden.js`. Nie nur, um einen roten Test grün zu machen.

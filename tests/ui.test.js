@@ -13,11 +13,15 @@ try { ({ chromium } = require('playwright')); } catch { /* nicht installiert */ 
 const skip = chromium ? false : 'Playwright nicht installiert';
 
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'));
+const FILTERS_JS = fs.readFileSync(path.join(__dirname, '..', 'filters.js'));
 const TOGGLE = k => `[data-toggle="${k}"] .toggle-switch`;
 
 // Eine Sitzung = Server + Browser + Zähler der abgefangenen API-Anfragen
 async function session(t) {
-  const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(HTML); });
+  const srv = http.createServer((q, r) => {
+    if (q.url.startsWith('/filters.js')) { r.setHeader('content-type', 'text/javascript; charset=utf-8'); return r.end(FILTERS_JS); }
+    r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(HTML);
+  });
   await new Promise(res => srv.listen(0, res));
   const browser = await chromium.launch();
   const page = await browser.newPage();

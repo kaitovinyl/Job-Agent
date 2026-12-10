@@ -37,7 +37,7 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
 - Grenzen für den Anfang: 5 Nutzer, 3 Suchen je Nutzer.
 - Funde: Kategorien als **Tabs** (Neu / Vielleicht / Erledigt / Papierkorb), zwischen den Tabs per Wischen links/rechts
   wechselbar, Tippen auf den Tab geht auch. Papierkorb löscht nach 30 Tagen.
-- Highlights (zunächst als Test): Neu, Nah (inneres Drittel des Radius), Wunschwort. Schwelle: mindestens 2 erfüllt (Annahme, bestätigen).
+- Highlights (zunächst als Test): Neu, Nah (inneres Drittel des Radius), Wunschwort. Schwelle: mindestens 2 von 3 erfüllt (bestätigt; nachjustieren, falls zu viele Highlights).
   Wunschwörter gibt es in der App noch nicht (neu: Liste je Suche, geprüft in Titel und Beruf; die BA liefert keine Beschreibung).
 - Backlog mit Erinnerung: Datenschutz bei Freunden, Vercel-Bedingungen (siehe `BACKLOG.md`, ⏰).
 
@@ -49,7 +49,7 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
   Nachricht max. 4096 Zeichen; höchstens ca. 1 Nachricht/Sekunde je Chat, ca. 30/Sekunde insgesamt.
 
 ## Offen
-- Highlights: Schwelle bestätigen; weitere Kriterien später.
+- Highlights: weitere Kriterien später; Schwelle ggf. nachjustieren.
 - Merkliste ist entschieden (siehe oben).
 
 ## Schritte (jeweils getestet, auf den Entwicklungszweig gepusht)

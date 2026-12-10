@@ -1,0 +1,56 @@
+// Vergleichstest: Die ausgelagerte Filterlogik (filters.js) muss exakt dieselben Ergebnisse liefern
+// wie der Stand vor dem Auslagern (Fingerabdruck in fixtures/filter-golden.json).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('path');
+const { loadApp } = require('./load-app');
+const { dataset, combos, digest } = require('./tools/filter-cases');
+const golden = require('./fixtures/filter-golden.json');
+const shared = require('../filters.js');
+
+test('[lokal] Gemeinsame Filterdatei: Mapping der BA-Stellen unverändert (Fingerabdruck)', () => {
+  const app = loadApp();
+  const jobs = dataset(app);
+  assert.equal(jobs.length, golden.jobs);
+  assert.equal(digest(JSON.stringify(jobs.filter(j => j.fromBA))), golden.mapping);
+});
+
+test('[lokal] Gemeinsame Filterdatei: App liefert in allen 831 Filterkombinationen dieselben Treffer wie vorher', () => {
+  const app = loadApp();
+  const jobs = dataset(app);
+  const list = combos();
+  assert.equal(list.length, golden.results.length);
+  const diffs = [];
+  list.forEach((c, i) => {
+    Object.assign(app.state, app.DEFAULTS, c);
+    app.setActive(jobs);
+    const ids = app.filterJobs().map(j => j.id);
+    if (digest(ids.join(',')) !== golden.results[i].h) diffs.push(`${JSON.stringify(c)}: ${ids.length} statt ${golden.results[i].n}`);
+  });
+  assert.deepEqual(diffs, [], `Abweichungen:\n${diffs.slice(0, 5).join('\n')}`);
+});
+
+test('[lokal] Gemeinsame Filterdatei: per require (Server/Node) gleiche Ergebnisse wie in der App', () => {
+  const app = loadApp();
+  const jobs = dataset(app);
+  const list = combos();
+  list.forEach((c, i) => {
+    const st = { ...app.DEFAULTS, ...c };
+    const ids = shared.filterJobs(jobs, st).map(j => j.id);
+    assert.equal(digest(ids.join(',')), golden.results[i].h, JSON.stringify(c));
+  });
+  // Mapping per require identisch zum Mapping in der App
+  const raw = require('./fixtures/ba-sample.json').ergebnisliste;
+  raw.forEach((s, i) => assert.deepEqual(shared.mapBAJobToLocalFormat(s, i), JSON.parse(JSON.stringify(app.mapBAJobToLocalFormat(s, i)))));
+});
+
+test('[lokal] Gemeinsame Filterdatei: filterJobs verändert weder Stellenliste noch Filterzustand', () => {
+  const app = loadApp();
+  const jobs = dataset(app);
+  const before = JSON.stringify(jobs);
+  const st = { ...app.DEFAULTS, hideTraining: true, query: 'x', strictQuery: true };
+  const stBefore = JSON.stringify(st);
+  shared.filterJobs(jobs, st);
+  assert.equal(JSON.stringify(jobs), before);
+  assert.equal(JSON.stringify(st), stBefore);
+});

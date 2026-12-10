@@ -1,6 +1,6 @@
 # Plan: Automatische Benachrichtigung (Telegram)
 
-Stand: Entwurf, **noch nichts umgesetzt**. Dient dazu, dass die Absprachen eine neue Sitzung überleben.
+Stand: in Umsetzung. Schritt 1 fertig (`filters.js`), Schritt 2 Server-Teil fertig (Konten/Telegram-Login, getestet mit nachgebautem Speicher; Live-Test mit echtem Redis + Test-Bot offen). Dient dazu, dass die Absprachen eine neue Sitzung überleben.
 
 ## Ziel
 2× täglich neue BA-Stellen abrufen, mit den eigenen Filtern filtern und per Telegram melden.
@@ -53,13 +53,14 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
 - Merkliste ist entschieden (siehe oben).
 
 ## Schritte (jeweils getestet, auf den Entwicklungszweig gepusht)
-1. Gemeinsame Filterdatei (Browser + Server) mit Vergleichstest alt/neu, keine neue Funktion.
-2. Speicher + Server-Teil für Suchen (anlegen/ändern/löschen) mit Zugangscode.
+1. ✅ Gemeinsame Filterdatei (Browser + Server) mit Vergleichstest alt/neu, keine neue Funktion.
+2. ✅ (Server) Konten, Einladungen, Telegram-Login: `api/telegram.js` (Webhook), `api/auth.js`, `api/telegram-setup.js`, `api/_lib/*`.
+   Offen: Live-Test mit echtem Upstash + Test-Bot. Suchen anlegen/ändern/löschen (API) folgt mit Schritt 3.
 3. App-Bereich „Automatische Suchen" (Übergabeknopf, Bearbeiten lädt in die normale Maske).
 4. Abrufdienst (alle Seiten, filtern, Merkliste, Telegram), erst Probelauf ohne Versand.
 5. Nach ausdrücklicher Freigabe: `main`, Zeitplan aktivieren, am nächsten Tag prüfen.
 
 ## Einstellungen, die der Nutzer selbst in Vercel einträgt (nie in Chat, Code oder GitHub)
-`ADMIN_CODE` (Zugangscode der App), `CRON_SECRET` (schützt den Zeitplan-Aufruf),
+`TELEGRAM_WEBHOOK_SECRET` (prüft Aufrufe von Telegram, 16–256 Zeichen A–Z a–z 0–9 _ -), `ADMIN_TELEGRAM_ID` (eigene Telegram-Kennung; Bot nennt sie), `CRON_SECRET` (schützt den Zeitplan-Aufruf, ab Schritt 4),
 `TELEGRAM_BOT_TOKEN` (Schlüssel des Bots), `TELEGRAM_CHAT_ID` (Empfänger; eine Kennung, kein Geheimnis im engen Sinn).
 Redis-Zugangsdaten trägt Vercel bei der Einrichtung automatisch ein.

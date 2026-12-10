@@ -1,6 +1,6 @@
 # Plan: Automatische Benachrichtigung (Telegram)
 
-Stand: in Umsetzung. Schritt 1 fertig (`filters.js`), Schritt 2 Server-Teil fertig (Konten/Telegram-Login, getestet mit nachgebautem Speicher; Live-Test mit echtem Redis + Test-Bot offen). Dient dazu, dass die Absprachen eine neue Sitzung überleben.
+Stand: in Umsetzung. Schritt 1 fertig (`filters.js`), Schritt 2 Server-Teil fertig, Schritt 3 fertig (App: Anmeldung, automatische Suchen). Upstash ist in der Vorschau verbunden (live geprüft). Offen: Test-Bot einrichten, Ende-zu-Ende-Test mit echtem Login. Dient dazu, dass die Absprachen eine neue Sitzung überleben.
 
 ## Ziel
 2× täglich neue BA-Stellen abrufen, mit den eigenen Filtern filtern und per Telegram melden.
@@ -55,8 +55,8 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
 ## Schritte (jeweils getestet, auf den Entwicklungszweig gepusht)
 1. ✅ Gemeinsame Filterdatei (Browser + Server) mit Vergleichstest alt/neu, keine neue Funktion.
 2. ✅ (Server) Konten, Einladungen, Telegram-Login: `api/telegram.js` (Webhook), `api/auth.js`, `api/telegram-setup.js`, `api/_lib/*`.
-   Offen: Live-Test mit echtem Upstash + Test-Bot. Suchen anlegen/ändern/löschen (API) folgt mit Schritt 3.
-3. App-Bereich „Automatische Suchen" (Übergabeknopf, Bearbeiten lädt in die normale Maske).
+   Offen: Ende-zu-Ende-Test mit Test-Bot (Upstash ist verbunden).
+3. ✅ App-Bereich „Automatische Suchen" (Übergabeknopf, Bearbeiten lädt in die normale Maske) + `api/searches.js`. Max. 3 Suchen, Wunschwörter max. 10.
 4. Abrufdienst (alle Seiten, filtern, Merkliste, Telegram), erst Probelauf ohne Versand.
 5. Nach ausdrücklicher Freigabe: `main`, Zeitplan aktivieren, am nächsten Tag prüfen.
 

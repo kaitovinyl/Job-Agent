@@ -382,9 +382,27 @@
     .row-btns > button { flex: 1 1 0; min-width: 0; margin-top: 0; }
     .form-msg { font-size: .8125rem; margin-top: var(--space-sm); color: var(--text-secondary); }
     .form-msg.error { color: var(--danger); }
-    .auto-card summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+    .funde-card summary, .auto-card summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer;
       font-size: 1rem; font-weight: 700; list-style: none; }
-    .auto-card summary::-webkit-details-marker { display: none; }
+    .funde-card summary::-webkit-details-marker, .auto-card summary::-webkit-details-marker { display: none; }
+    .funde-card[open] .auto-chev { transform: rotate(180deg); }
+    .funde-tabs { display: flex; gap: 4px; margin-top: var(--space-md); border-bottom: 1px solid var(--border); }
+    .funde-tabs button { flex: 1 1 0; min-width: 0; background: none; border: none; border-bottom: 2px solid transparent;
+      color: var(--text-muted); font: inherit; font-size: .75rem; font-weight: 600; padding: 8px 2px; cursor: pointer; overflow-wrap: anywhere; }
+    .funde-tabs button[aria-selected="true"] { color: var(--accent-hover); border-bottom-color: var(--accent); }
+    .funde-tabs .cnt { display: block; font-weight: 400; }
+    .funde-hint { font-size: .6875rem; color: var(--text-muted); margin: 4px 0 var(--space-sm); text-align: center; }
+    .funde-panel { touch-action: pan-y; min-height: 120px; }
+    .funde-day { font-size: .75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em;
+      margin: var(--space-md) 0 var(--space-sm); }
+    .fund { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md); margin-bottom: var(--space-sm); background: var(--bg-surface); }
+    .fund.hl { border-color: var(--accent); }
+    .fund__title { font-weight: 700; color: var(--text-primary); text-decoration: none; overflow-wrap: anywhere; }
+    .fund__title:hover { text-decoration: underline; }
+    .fund__line { font-size: .8125rem; color: var(--text-secondary); margin-top: 4px; overflow-wrap: anywhere; }
+    .fund .row-btns { margin-top: var(--space-sm); flex-wrap: wrap; }
+    .fund .row-btns button { flex: 1 0 auto; width: auto; margin-top: 0; padding: 8px 10px; font-size: .8125rem; }
+    .funde-empty { font-size: .8125rem; color: var(--text-muted); padding: var(--space-lg) 0; text-align: center; }
     .auto-card .auto-chev { color: var(--text-muted); transition: transform .2s; }
     .auto-card[open] .auto-chev { transform: rotate(180deg); }
     .auto-card .sub { font-size: .8125rem; color: var(--text-muted); margin: var(--space-sm) 0 var(--space-md); }
@@ -439,6 +457,20 @@
     <button class="btn-primary" id="btn-login" type="button">Anmelden</button>
     <p class="form-msg" id="login-msg" aria-live="polite"></p>
   </section>
+
+  <!-- ========== FUNDE (vom Benachrichtigungsdienst) ========== -->
+  <details class="search-card funde-card" id="funde-card" hidden>
+    <summary><span>Funde (<span id="funde-new">0</span> neu)</span><span class="auto-chev" aria-hidden="true">▾</span></summary>
+    <div class="funde-tabs" role="tablist" id="funde-tabs">
+      <button type="button" role="tab" data-tab="neu">Neu <span class="cnt"></span></button>
+      <button type="button" role="tab" data-tab="vielleicht">Vielleicht <span class="cnt"></span></button>
+      <button type="button" role="tab" data-tab="erledigt">Erledigt <span class="cnt"></span></button>
+      <button type="button" role="tab" data-tab="papierkorb">Papierkorb <span class="cnt"></span></button>
+    </div>
+    <p class="funde-hint">Wischen nach links/rechts wechselt den Tab.</p>
+    <div class="funde-panel" id="funde-panel" role="tabpanel"></div>
+    <p class="form-msg" id="funde-msg" aria-live="polite"></p>
+  </details>
 
   <!-- ========== AUTOMATISCHE SUCHEN (oben, einklappbar) ========== -->
   <details class="search-card auto-card" id="auto-card" hidden>
@@ -1576,6 +1608,7 @@ function renderAccount() {
   $id('account-bar').hidden = !on;
   $id('btn-save-auto').hidden = !on;
   $id('auto-card').hidden = !on;
+  $id('funde-card').hidden = !on;
   if (on) $id('account-name').textContent = account.name;
   else { $id('save-panel').hidden = true; setEditing(null); }
 }
@@ -1722,7 +1755,7 @@ async function initAccount() {
         sessionStore.set(j.session); account = j.user;
         $id('login-card').hidden = true;
         history.replaceState(null, '', location.pathname);   // Link aus der Adresszeile entfernen
-        renderAccount(); loadAutoSearches();
+        renderAccount(); loadAutoSearches(); loadFunde();
       } catch (e) {
         $id('login-msg').textContent = e.message; $id('login-msg').className = 'form-msg error';
         $id('btn-login').disabled = false;
@@ -1732,19 +1765,107 @@ async function initAccount() {
   if (sessionStore.get()) {
     try { account = (await apiCall('/api/auth?action=me')).user; } catch { account = null; }
     renderAccount();
-    if (account) loadAutoSearches();
+    if (account) { loadAutoSearches(); loadFunde(); }
   }
 }
 
 $id('btn-logout').addEventListener('click', async () => {
   try { await apiCall('/api/auth?action=logout', { method: 'POST' }); } catch { /* lokal trotzdem abmelden */ }
-  sessionStore.clear(); account = null; autoSearches = []; renderAccount();
+  sessionStore.clear(); account = null; autoSearches = []; funde = []; renderAccount();
 });
 $id('btn-save-auto').addEventListener('click', openSavePanel);
 $id('sv-cancel').addEventListener('click', () => { $id('save-panel').hidden = true; });
 $id('sv-ok').addEventListener('click', saveAutoSearch);
 $id('btn-edit-cancel').addEventListener('click', () => { setEditing(null); $id('save-panel').hidden = true; });
 $id('auto-list').addEventListener('click', onAutoListClick);
+
+// ---------- Funde: Tabs Neu / Vielleicht / Erledigt / Papierkorb, wischen oder tippen ----------
+const FUNDE_TABS = ['neu', 'vielleicht', 'erledigt', 'papierkorb'];
+const FUNDE_LABEL = { neu: 'Neu', vielleicht: 'Vielleicht', erledigt: 'Erledigt', papierkorb: 'Papierkorb' };
+const HL_TEXT = { neu: 'neu', nah: 'nah', wunschwort: 'Wunschwort' };
+let funde = [];
+let fundeTab = 'neu';
+const berlinDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+function dayLabel(ymd) {
+  const today = berlinDay(new Date()), yest = berlinDay(new Date(Date.now() - 864e5));
+  if (ymd === today) return 'Heute';
+  if (ymd === yest) return 'Gestern';
+  const d = new Date(ymd + 'T12:00:00Z');
+  return isNaN(d) ? ymd : d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+}
+const safeLink = u => (/^https:\/\//i.test(String(u || '')) ? String(u) : 'https://www.arbeitsagentur.de/jobsuche/');
+
+function renderFunde() {
+  const by = Object.fromEntries(FUNDE_TABS.map(t => [t, []]));
+  for (const f of funde) (by[f.status] || by.neu).push(f);
+  $id('funde-new').textContent = by.neu.length;
+  document.querySelectorAll('#funde-tabs button').forEach(b => {
+    b.setAttribute('aria-selected', String(b.dataset.tab === fundeTab));
+    b.querySelector('.cnt').textContent = `(${by[b.dataset.tab].length})`;
+  });
+  const list = by[fundeTab];
+  if (!list.length) {
+    $id('funde-panel').innerHTML = `<p class="funde-empty">Keine Funde unter „${FUNDE_LABEL[fundeTab]}“.</p>`;
+    return;
+  }
+  const days = new Map();
+  for (const f of [...list].sort((a, b) => String(b.day).localeCompare(String(a.day)) || (b.hl - a.hl) || (b.foundAt - a.foundAt))) {
+    if (!days.has(f.day)) days.set(f.day, []);
+    days.get(f.day).push(f);
+  }
+  $id('funde-panel').innerHTML = [...days].map(([day, fs]) => `
+    <h3 class="funde-day">${esc(dayLabel(day))} · ${fs.length}</h3>
+    ${fs.map(f => `
+      <div class="fund${f.hl ? ' hl' : ''}" data-ref="${esc(f.refnr)}">
+        <a class="fund__title" href="${esc(safeLink(f.link))}" target="_blank" rel="noopener noreferrer">${f.hl ? '⭐ ' : ''}${esc(f.title)}</a>
+        <div class="fund__line">${esc(f.company)} · ${esc(f.location)}${typeof f.distanceKm === 'number' ? ` · ${esc(f.distanceKm)} km` : ''}</div>
+        ${(f.highlights || []).length ? `<div class="fund__line">${esc(f.highlights.map(h => HL_TEXT[h] || h).join(' · '))}${(f.wishHits || []).length ? ` (${esc(f.wishHits.join(', '))})` : ''}</div>` : ''}
+        <div class="fund__line">Suche: ${esc((f.searchNames || []).join(', '))}</div>
+        ${f.status === 'papierkorb' && f.trashedAt ? `<div class="fund__line">Wird am ${esc(new Date((f.trashedAt + 30 * 86400) * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }))} gelöscht.</div>` : ''}
+        <div class="row-btns">${FUNDE_TABS.filter(t => t !== f.status).map(t =>
+          `<button class="btn-secondary" type="button" data-move="${t}">${t === 'neu' && f.status === 'papierkorb' ? 'Wiederherstellen' : '→ ' + FUNDE_LABEL[t]}</button>`).join('')}</div>
+      </div>`).join('')}`).join('');
+}
+function setFundeTab(t) { if (FUNDE_TABS.includes(t)) { fundeTab = t; renderFunde(); } }
+
+async function loadFunde() {
+  try {
+    funde = (await apiCall('/api/funde')).funde || [];
+    $id('funde-msg').textContent = '';
+  } catch (e) { $id('funde-msg').textContent = e.message; $id('funde-msg').className = 'form-msg error'; }
+  renderFunde();
+  if (funde.some(f => f.status === 'neu') || location.hash === '#funde') $id('funde-card').open = true;
+  if (location.hash === '#funde') $id('funde-card').scrollIntoView({ block: 'start' });
+}
+
+$id('funde-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) setFundeTab(b.dataset.tab); });
+$id('funde-panel').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-move]');
+  if (!b) return;
+  const ref = b.closest('.fund').dataset.ref;
+  b.disabled = true;
+  try {
+    const { fund } = await apiCall(`/api/funde?ref=${encodeURIComponent(ref)}`, { method: 'PUT', body: { status: b.dataset.move } });
+    funde = funde.map(f => (f.refnr === ref ? fund : f));
+    $id('funde-msg').textContent = ''; renderFunde();
+  } catch (err) {
+    $id('funde-msg').textContent = err.message; $id('funde-msg').className = 'form-msg error'; b.disabled = false;
+  }
+});
+// Wischen: waagerechte Bewegung > 60 px und deutlich mehr waagerecht als senkrecht
+(() => {
+  let x0 = null, y0 = 0;
+  const panel = $id('funde-panel');
+  panel.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; });
+  window.addEventListener('pointercancel', () => { x0 = null; });
+  window.addEventListener('pointerup', e => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const i = FUNDE_TABS.indexOf(fundeTab) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < FUNDE_TABS.length) setFundeTab(FUNDE_TABS[i]);
+  });
+})();
 
 // Lauf aus der App: Probelauf (nichts speichern/senden) oder echter Lauf für die eigenen Suchen
 const STATUS_TEXT = { ok: 'geprüft', ausgangsstand: 'Ausgangsstand', pausiert: 'pausiert', fehler: 'Fehler' };
@@ -1787,6 +1908,7 @@ async function runNow(dry) {
   $id('auto-msg').textContent = 'Läuft … (kann bis zu einer Minute dauern)';
   try {
     renderRunResult(await apiCall(`/api/notify${dry ? '?dry=1' : ''}`, { method: 'POST' }));
+    if (!dry) loadFunde();
     $id('auto-msg').textContent = '';
   } catch (e) {
     $id('auto-msg').textContent = e.message; $id('auto-msg').className = 'form-msg error';

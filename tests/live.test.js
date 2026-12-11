@@ -132,3 +132,13 @@ test('[live] Benachrichtigung: /api/notify lädt (inkl. filters.js), ohne Berech
   assert.equal(await st('/api/notify', { method: 'PUT' }), 405);
   assert.equal(await st('/api/ba-jobs?was=x&veroeffentlichtseit=2'), 400);   // nur 0/1/7/14/28
 });
+
+test('[live] Funde: /api/funde ohne gültige Anmeldung nie 200; falsche Methode 405', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  const get = await st('/api/funde', { headers: { authorization: 'Bearer ' + 'a'.repeat(64) } });
+  const put = await st('/api/funde?ref=X-1', { method: 'PUT', headers: { authorization: 'Bearer ' + 'a'.repeat(64), 'content-type': 'application/json' }, body: '{"status":"erledigt"}' });
+  t.diagnostic(`get=${get}, put=${put}`);
+  assert.ok([401, 503].includes(get), `get: ${get}`);
+  assert.ok([401, 503].includes(put), `put: ${put}`);
+  assert.equal(await st('/api/funde', { method: 'DELETE' }), 405);
+});

@@ -170,7 +170,7 @@ test('[simuliert] Nachricht: Highlights zuerst, max. 10 + „+N weitere“, HTML
   assert.match(t.slice(t.indexOf('<a href=')), /^<a href="https:\/\/www\.arbeitsagentur\.de\/jobsuche\/jobdetail\/R12"/, 'Highlight steht oben');
   assert.ok(!t.includes('jobdetail/R0"') && !t.includes('jobdetail/R9"'), 'älteste ohne Highlight fallen unter „weitere“');
   assert.match(t, /\+3 weitere/);
-  assert.match(t, /📱 Alle Funde in der App: https:\/\/app\.example/);
+  assert.match(t, /📱 Alle Funde in der App: https:\/\/app\.example\/#funde/);
   assert.match(t, /11\.12\.2026, 07:30/);
   assert.equal((t.match(/<a href=/g) || []).length, 10);
 });

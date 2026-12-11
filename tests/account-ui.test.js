@@ -24,7 +24,7 @@ const sample = (over = {}) => ({
   wishWords: ['SPS', 'Hydraulik'], active: true, createdAt: 1, updatedAt: 1, criteriaChangedAt: 1, ...over,
 });
 
-async function session(t, { loggedIn = true, searches = [], url = '/', meStatus = 200 } = {}) {
+async function session(t, { loggedIn = true, searches = [], url = '/', meStatus = 200, funde = [] } = {}) {
   const srv = http.createServer((q, r) => {
     if (q.url.startsWith('/filters.js')) { r.setHeader('content-type', 'text/javascript; charset=utf-8'); return r.end(FILTERS_JS); }
     r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(HTML);
@@ -75,6 +75,19 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
       s.searches[i] = { ...s.searches[i], ...b }; return json(route, 200, { search: s.searches[i] });
     }
     if (call.method === 'DELETE') { s.searches.splice(i, 1); return json(route, 200, { ok: true }); }
+  });
+  s.funde = (funde || []).map(f => ({ ...f }));
+  await page.route('**/api/funde*', route => {
+    const req = route.request(); const u = new URL(req.url());
+    const call = { path: 'funde', method: req.method(), ref: u.searchParams.get('ref'), auth: req.headers().authorization || null, body: req.postData() ? JSON.parse(req.postData()) : null };
+    s.calls.push(call);
+    if (call.auth !== 'Bearer ' + SESSION) return json(route, 401, { error: 'Nicht angemeldet.' });
+    if (call.method === 'GET') return json(route, 200, { funde: s.funde });
+    if (s.fundeFail) return json(route, 503, { error: 'Funde derzeit nicht abrufbar.' });
+    const f = s.funde.find(x => x.refnr === call.ref);
+    if (!f) return json(route, 404, { error: 'Fund nicht gefunden.' });
+    f.status = call.body.status; if (f.status === 'papierkorb') f.trashedAt = Math.floor(Date.now() / 1000); else delete f.trashedAt;
+    return json(route, 200, { fund: { ...f } });
   });
   s.notifyReply = { status: 200, body: { dry: true, searches: [], messages: [], errors: [] } };
   await page.route('**/api/notify*', route => {
@@ -141,6 +154,7 @@ test('[simuliert] Konto: Abmelden ruft logout auf und löscht die Sitzung', { sk
   assert.ok(s.calls.some(c => c.action === 'logout' && c.method === 'POST' && c.auth === 'Bearer ' + SESSION));
   assert.equal(await s.stored(), null);
   assert.equal(await s.visible('#auto-card'), false);
+  assert.equal(await s.visible('#funde-card'), false);
 });
 
 test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + Wunschwörter', { skip }, async t => {
@@ -327,4 +341,121 @@ test('[simuliert] „Jetzt prüfen & senden“: erst nach Rückfrage, ohne dry; 
   await s.page.click('#btn-dry'); await s.page.waitForTimeout(400);
   assert.match(await s.page.innerText('#auto-msg'), /eine Minute warten/);
   assert.equal(await s.page.isEnabled('#btn-dry'), true);
+});
+
+// ---------- Funde (Schritt 4b) ----------
+const ymd = off => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + off * 864e5));
+const fund = (ref, o = {}) => ({ refnr: ref, title: 'Stelle ' + ref, company: 'Firma ' + ref, location: 'München', distanceKm: 4,
+  link: 'https://www.arbeitsagentur.de/jobsuche/jobdetail/' + ref, searchNames: ['Test 1'], highlights: [], wishHits: [], hl: false,
+  foundAt: Math.floor(Date.now() / 1000), day: ymd(0), status: 'neu', ...o });
+const FUNDE = [
+  fund('N-1'), fund('N-2', { hl: true, highlights: ['neu', 'wunschwort'], wishHits: ['SPS'] }), fund('N-3', { day: ymd(-1) }), fund('N-4', { day: '2026-11-20' }),
+  fund('V-1', { status: 'vielleicht' }), fund('E-1', { status: 'erledigt' }), fund('P-1', { status: 'papierkorb', trashedAt: Math.floor(Date.now() / 1000) }),
+];
+const panelText = s => s.page.innerText('#funde-panel');
+const selectedTab = s => s.page.getAttribute('#funde-tabs [aria-selected="true"]', 'data-tab');
+
+test('[simuliert] Funde: abgemeldet unsichtbar; angemeldet mit neuen Funden aufgeklappt, Zähler je Tab, Tab „Neu“ aktiv', { skip }, async t => {
+  const out = await session(t, { loggedIn: false, funde: FUNDE });
+  assert.equal(await out.visible('#funde-card'), false);
+  assert.equal(out.calls.some(c => c.path === 'funde'), false);
+  const s = await session(t, { funde: FUNDE });
+  assert.equal(await s.visible('#funde-card'), true);
+  assert.equal(await s.page.evaluate(() => document.getElementById('funde-card').open), true);
+  assert.match(await s.page.innerText('#funde-card summary'), /Funde \(4 neu\)/);
+  assert.equal(await selectedTab(s), 'neu');
+  const tabs = await s.page.$$eval('#funde-tabs button', bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim()));
+  assert.deepEqual(tabs, ['Neu (4)', 'Vielleicht (1)', 'Erledigt (1)', 'Papierkorb (1)']);
+});
+
+test('[simuliert] Funde: nach Tagen gruppiert (Heute/Gestern/Datum), Highlight zuerst mit ⭐, Link zur BA in neuem Tab', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  const txt = await panelText(s);
+  assert.ok(txt.indexOf('HEUTE · 2') >= 0 && txt.indexOf('HEUTE · 2') < txt.indexOf('GESTERN · 1') && txt.indexOf('GESTERN') < txt.indexOf('20.11.2026'), txt);
+  assert.ok(txt.indexOf('⭐ Stelle N-2') < txt.indexOf('Stelle N-1'), 'Highlight zuerst');
+  assert.match(txt, /neu · Wunschwort \(SPS\)/);
+  assert.equal(txt.includes('Stelle V-1'), false, 'andere Tabs nicht sichtbar');
+  const a = s.page.locator('.fund[data-ref="N-1"] a.fund__title');
+  assert.equal(await a.getAttribute('href'), 'https://www.arbeitsagentur.de/jobsuche/jobdetail/N-1');
+  assert.equal(await a.getAttribute('target'), '_blank');
+  assert.match(await a.getAttribute('rel'), /noopener/);
+});
+
+test('[simuliert] Funde: Tab antippen wechselt; Papierkorb zeigt Löschdatum und „Wiederherstellen“', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  await s.page.click('#funde-tabs [data-tab="vielleicht"]');
+  assert.equal(await selectedTab(s), 'vielleicht');
+  assert.match(await panelText(s), /Stelle V-1/);
+  await s.page.click('#funde-tabs [data-tab="papierkorb"]');
+  const txt = await panelText(s);
+  assert.match(txt, /Wird am \d\d\.\d\d\.\d{4} gelöscht/);
+  assert.match(txt, /Wiederherstellen/);
+});
+
+test('[simuliert] Funde: Wischen nach links = nächster Tab, nach rechts = vorheriger; senkrecht/kurz wechselt nicht', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  const box = await s.page.locator('#funde-panel').boundingBox();
+  const swipe = async (dx, dy = 0) => {
+    const x = box.x + box.width / 2, y = box.y + 40;
+    await s.page.mouse.move(x, y); await s.page.mouse.down(); await s.page.mouse.move(x + dx, y + dy, { steps: 5 }); await s.page.mouse.up();
+  };
+  await swipe(-150); assert.equal(await selectedTab(s), 'vielleicht');
+  await swipe(-150); assert.equal(await selectedTab(s), 'erledigt');
+  await swipe(150); assert.equal(await selectedTab(s), 'vielleicht');
+  await swipe(-30); assert.equal(await selectedTab(s), 'vielleicht', 'zu kurz');
+  await swipe(-100, 120); assert.equal(await selectedTab(s), 'vielleicht', 'eher senkrecht (Scrollen)');
+  // Nur bei Maus: die senkrechte Bewegung markiert Text, die nächste Geste würde ihn ziehen. Am Handy markiert erst langes Drücken.
+  await s.page.evaluate(() => getSelection().removeAllRanges());
+  await swipe(150); await swipe(150); assert.equal(await selectedTab(s), 'neu', 'am Anfang bleibt es bei Neu');
+});
+
+test('[simuliert] Funde: Verschieben schickt PUT mit Status, Karte wandert in den anderen Tab, Zähler stimmen', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  await s.page.click('.fund[data-ref="N-1"] [data-move="vielleicht"]'); await s.page.waitForTimeout(300);
+  const c = s.calls.find(x => x.path === 'funde' && x.method === 'PUT');
+  assert.equal(c.ref, 'N-1'); assert.deepEqual(c.body, { status: 'vielleicht' });
+  assert.equal((await panelText(s)).includes('Stelle N-1'), false);
+  assert.match(await s.page.innerText('#funde-card summary'), /3 neu/);
+  await s.page.click('#funde-tabs [data-tab="vielleicht"]');
+  assert.match(await panelText(s), /Stelle N-1/);
+  await s.page.click('#funde-tabs [data-tab="papierkorb"]');
+  await s.page.click('.fund[data-ref="P-1"] [data-move="neu"]'); await s.page.waitForTimeout(300);
+  await s.page.click('#funde-tabs [data-tab="neu"]');
+  assert.match(await panelText(s), /Stelle P-1/);
+});
+
+test('[simuliert] Funde: Fehler beim Verschieben -> Meldung, Karte bleibt, Knopf wieder nutzbar', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  s.fundeFail = true;
+  await s.page.click('.fund[data-ref="N-1"] [data-move="erledigt"]'); await s.page.waitForTimeout(300);
+  assert.match(await s.page.innerText('#funde-msg'), /nicht abrufbar/);
+  assert.match(await panelText(s), /Stelle N-1/);
+  assert.equal(await s.page.isEnabled('.fund[data-ref="N-1"] [data-move="erledigt"]'), true);
+});
+
+test('[simuliert] Funde: keine Funde -> eingeklappt, leerer Tab mit Hinweis; HTML in Daten wird nicht ausgeführt; nur https-Links', { skip }, async t => {
+  const empty = await session(t, { funde: [] });
+  assert.equal(await empty.page.evaluate(() => document.getElementById('funde-card').open), false);
+  assert.match(await empty.page.innerText('#funde-card summary'), /0 neu/);
+  const s = await session(t, { funde: [fund('X-1', { title: '<img src=x onerror="window.__xss=1">', company: '<b>F</b>', link: 'javascript:window.__xss=2' })] });
+  assert.equal(await s.page.evaluate(() => window.__xss), undefined);
+  assert.equal(await s.page.locator('#funde-panel img, #funde-panel b').count(), 0);
+  assert.match(await s.page.getAttribute('.fund a.fund__title', 'href'), /^https:\/\//);
+});
+
+test('[simuliert] Funde: Link aus Telegram (#funde) klappt die Funde auf, auch ohne neue', { skip }, async t => {
+  const s = await session(t, { funde: [fund('E-9', { status: 'erledigt' })], url: '/#funde' });
+  assert.equal(await s.page.evaluate(() => document.getElementById('funde-card').open), true);
+});
+
+test('[simuliert] Funde-Karten und Tabs: Text passt (320 px, 360 px mit großer Schrift), kein seitliches Scrollen', { skip }, async t => {
+  for (const [w, fs] of [[320, 16], [360, 21]]) {
+    const s = await session(t, { funde: FUNDE });
+    await s.page.setViewportSize({ width: w, height: 900 });
+    await s.page.addStyleTag({ content: `html{font-size:${fs}px}` });
+    await s.page.waitForTimeout(200);
+    const bad = await s.page.$$eval('#funde-panel button, #funde-tabs button', bs => bs.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent.trim()));
+    assert.deepEqual(bad, [], `${w}px/${fs}px`);
+    assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}px: seitliches Scrollen`);
+  }
 });

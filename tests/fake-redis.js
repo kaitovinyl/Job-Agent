@@ -22,6 +22,7 @@ function fakeRedis() {
     SISMEMBER(k, m) { const e = live(k); return e && e.v.has(String(m)) ? 1 : 0; },
     HSET(k, ...fv) { const e = live(k) || { v: new Map(), exp: null }; let n = 0; for (let i = 0; i < fv.length; i += 2) { if (!e.v.has(fv[i])) n++; e.v.set(fv[i], String(fv[i + 1])); } data.set(k, e); return n; },
     HGETALL(k) { const e = live(k); return e ? [...e.v].flat() : []; },   // wie Upstash REST: flache Liste
+    HGET(k, f) { const e = live(k); return e && e.v.has(f) ? e.v.get(f) : null; },
     HMGET(k, ...f) { const e = live(k); return f.map(x => (e && e.v.has(x) ? e.v.get(x) : null)); },
     HDEL(k, ...f) { const e = live(k); if (!e) return 0; let n = 0; for (const x of f) if (e.v.delete(x)) n++; return n; },
     ZADD(k, ...sm) { const e = live(k) || { v: new Map(), exp: null }; let n = 0; for (let i = 0; i < sm.length; i += 2) { if (!e.v.has(sm[i + 1])) n++; e.v.set(sm[i + 1], Number(sm[i])); } data.set(k, e); return n; },

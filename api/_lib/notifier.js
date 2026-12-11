@@ -71,7 +71,7 @@ function buildMessage(search, funde, { appUrl, now, otherNames = {} }) {
     lines.push('');
   }
   if (sorted.length > shown.length) lines.push(`+${sorted.length - shown.length} weitere`, '');
-  if (appUrl) lines.push(`📱 Alle Funde in der App: ${escapeHtml(appUrl)}`);
+  if (appUrl) lines.push(`📱 Alle Funde in der App: ${escapeHtml(appUrl)}/#funde`);
   lines.push(`🕖 ${berlinStamp(now)}`);
   return lines.join('\n');
 }

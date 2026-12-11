@@ -153,7 +153,8 @@ test('[simuliert] UI: Ein Schalter für Schicht-/Nacht-/Wochenendarbeit (kein se
 test('[simuliert] UI: Unter den Treffern gibt es keine wegklickbaren Filter-Chips mehr; Badge zählt weiter', { skip }, async t => {
   const s = await session(t);
   await s.search();
-  assert.equal(await s.page.locator('.chip, .chip__remove, #results-chips').count(), 0);
+  // Info-Chips in den Karten (Lohn, Vertrag …) sind keine Filter-Chips
+  assert.equal(await s.page.locator('.chip__remove, #results-chips, .chip:not(.job-card .chip)').count(), 0);
   assert.equal((await s.page.locator('#filter-badge').innerText()).trim(), '2');   // Schicht-Filter + Radius
   await s.openConditions();                                                        // Schicht-Filter per Schalter aufheben
   assert.match(await s.text(), /Walter-Fach-Kraft/);
@@ -462,8 +463,30 @@ test('[simuliert] UI: BA-Texte werden nicht als HTML/Code ausgeführt (Titel, Fi
   const txt = await s.text();
   assert.match(txt, /Mechaniker <img src=x/);
   assert.match(txt, /<b onmouseover/);
-  const hrefs = await s.page.$$eval('#job-cards a.btn-outline', as => as.map(a => a.getAttribute('href')));
+  const hrefs = await s.page.$$eval('#job-cards a.fund__title', as => as.map(a => a.getAttribute('href')));
   assert.ok(hrefs.every(h => /^https?:\/\//.test(h)), JSON.stringify(hrefs));
   assert.ok(hrefs.includes("https://evil.example/x' onclick='window.__xss=4"), 'bleibt nur Text im href');
   assert.equal(await s.page.locator('#job-cards [onclick]').count(), 0);
+});
+
+test('[simuliert] UI: Trefferkarte wie Fundkarte: Titel-Link, Lohn/Vertrag/Arbeitszeit/Eintritt, Beruf laut BA, Warnhinweise, Alter', { skip }, async t => {
+  const s = await session(t);
+  const base = fixture().ergebnisliste[1];
+  s.extraList = [{ ...base, referenznummer: 'K-1', externeURL: undefined, stellenangebotsTitel: 'Elektriker (m/w/d)', hauptberuf: 'Koch/Köchin', firma: 'Randstad Deutschland',
+    verguetungsangabe: 'STUNDENLOHN', artDerVerguetung: 'GEHALTSSPANNE', gehaltsspanneVon: 18.5, gehaltsspanneBis: 22,
+    vertragsdauer: 'BEFRISTET', befristungInMonaten: 12, arbeitszeitVollzeit: true, eintrittszeitraum: { von: '2020-01-01' },
+    arbeitszeitSchichtNachtWochenende: true, datumErsteVeroeffentlichung: new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10) }];
+  await s.openConditions(); await s.search();
+  await s.page.click('#btn-show-all').catch(() => {});
+  await s.page.waitForTimeout(300);
+  const card = s.page.locator('#job-cards .job-card', { hasText: 'Elektriker (m/w/d)' });
+  const txt = await card.innerText();
+  for (const x of ['💶 18,50–22 €/Std.', 'befristet 12 Mon.', 'Vollzeit', 'ab sofort', 'Beruf laut BA: Koch/Köchin', 'Zeitarbeit (vermutet)', 'Schichtarbeit erforderlich', 'seit 3 Tagen online'])
+    assert.ok(txt.includes(x), x + ' fehlt in: ' + txt);
+  assert.equal(await card.locator('.fund__line--warn').count(), 1, 'Beruf passt nicht zum Titel → orange');
+  assert.equal(await card.locator('.chip--pay').count(), 1);
+  assert.equal(await card.locator('a.fund__title').getAttribute('href'), 'https://www.arbeitsagentur.de/jobsuche/jobdetail/K-1');
+  // Stelle ohne Lohnangabe: „kein Lohn angegeben“, kein grüner Chip
+  const other = s.page.locator('#job-cards .job-card').filter({ hasNotText: 'Elektriker (m/w/d)' }).first();
+  assert.match(await other.innerText(), /kein Lohn angegeben/);
 });

@@ -9,6 +9,7 @@
   // Alle Felder, die die BA-API nicht liefert, werden bewusst auf
   // 'unknown' bzw. auf "nicht ausblendend" gesetzt, damit die
   // Filterlogik solche Jobs NIE automatisch versteckt.
+  const berlinToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   function mapBAJobToLocalFormat(s, index) {
     const lok         = Array.isArray(s.stellenlokationen) ? s.stellenlokationen[0] : s.stellenlokationen;
     const ort         = (lok && lok.adresse && lok.adresse.ort) || (lok && lok.ort) || 'Ort unbekannt';
@@ -26,6 +27,7 @@
       emoji: '🏢',
       title: s.stellenangebotsTitel || s.hauptberuf || 'Stellenbezeichnung unbekannt',
       profession: s.hauptberuf || '',   // Beruf laut BA (für Ausschlusswörter)
+      details: fundDetails(s, s.stellenangebotsTitel || s.hauptberuf || 'Stellenbezeichnung unbekannt', berlinToday()),   // Lohn, Vertrag, Arbeitszeit, Eintritt (Karten)
       company: s.firma || 'Arbeitgeber unbekannt',
       location: ort,
       distanceKm: entfernung,
@@ -47,6 +49,51 @@
       shiftWork: s.arbeitszeitSchichtNachtWochenende === true ? 'required' : (s.arbeitszeitSchichtNachtWochenende === false ? 'not_required' : 'unknown'),
       nightWeekendWork: s.arbeitszeitSchichtNachtWochenende === true ? 'required' : (s.arbeitszeitSchichtNachtWochenende === false ? 'not_required' : 'unknown'),
     };
+  }
+
+  // ---------- Zusatzinfos für die Fundkarte (schnelle Entscheidung) ----------
+  const num = v => (typeof v === 'number' && isFinite(v) && v > 0 ? v : null);
+  const fmtMoney = v => v.toLocaleString('de-DE', { minimumFractionDigits: v < 100 && v % 1 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 });
+  const PAY_UNIT = { STUNDENLOHN: '€/Std.', MONATSGEHALT: '€/Monat', JAHRESGEHALT: '€/Jahr' };
+  function payText(raw) {
+    const unit = PAY_UNIT[raw.verguetungsangabe] || '€';
+    const von = num(raw.gehaltsspanneVon), bis = num(raw.gehaltsspanneBis), fest = num(raw.festgehalt);
+    if (von && bis && bis !== von) return `${fmtMoney(von)}–${fmtMoney(bis)} ${unit}`;
+    if (von || fest) return `${fmtMoney(von || fest)} ${unit}`;
+    return null;
+  }
+  function contractText(raw) {
+    if (raw.vertragsdauer === 'UNBEFRISTET') return 'unbefristet';
+    if (raw.vertragsdauer === 'BEFRISTET') return num(raw.befristungInMonaten) ? `befristet ${raw.befristungInMonaten} Mon.` : 'befristet';
+    return 'Vertrag k. A.';
+  }
+  function workTimeText(raw) {
+    const voll = raw.arbeitszeitVollzeit === true;
+    const teil = ['arbeitszeitTeilzeitVormittag', 'arbeitszeitTeilzeitNachmittag', 'arbeitszeitTeilzeitAbend', 'arbeitszeitTeilzeitFlexibel'].some(k => raw[k] === true);
+    return voll && teil ? 'Voll-/Teilzeit' : voll ? 'Vollzeit' : teil ? 'Teilzeit' : null;
+  }
+  function startText(raw, today) {
+    const von = raw.eintrittszeitraum && typeof raw.eintrittszeitraum.von === 'string' ? raw.eintrittszeitraum.von.slice(0, 10) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(von)) return null;
+    if (von <= today) return 'ab sofort';
+    const [y, m, d] = von.split('-');
+    return `ab ${d}.${m}.${y === today.slice(0, 4) ? '' : y}`;
+  }
+  // Passt der Beruf laut BA zum Titel? (gemeinsamer Wortstamm ab 5 Buchstaben). Nur ein Hinweis, kein Filter.
+  const STOP = new Set(['mitarbeiter', 'fachkraft', 'helfer', 'gesucht', 'bereich', 'service', 'super', 'team', 'gmbh', 'teilzeit', 'vollzeit']);
+  const fold = t => String(t || '').toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
+  const stems = t => fold(t).split(/[^a-z]+/).filter(w => w.length >= 4 && !STOP.has(w));
+  function professionMismatch(title, profession) {
+    const a = stems(title), b = stems(profession);
+    if (!a.length || !b.length) return false;
+    const pre = (x, y) => { let i = 0; while (i < x.length && x[i] === y[i]) i++; return i; };
+    const suf = (x, y) => pre([...x].reverse().join(''), [...y].reverse().join(''));
+    // verwandt: enthalten, gleicher Anfang (≥ 6, „Elektro…“) oder gleiches Ende (≥ 8, „…mechaniker“)
+    return !a.some(x => b.some(y => x.includes(y) || y.includes(x) || pre(x, y) >= 6 || suf(x, y) >= 8));
+  }
+  function fundDetails(raw, title, today) {
+    return { pay: payText(raw), contract: contractText(raw), workTime: workTimeText(raw), start: startText(raw, today),
+      profession: raw.hauptberuf || null, professionMismatch: professionMismatch(title, raw.hauptberuf) };
   }
 
   // ---------- Ausschlusswörter ----------
@@ -138,7 +185,7 @@
     });
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, parseWords };
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, parseWords, fundDetails, professionMismatch };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

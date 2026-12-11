@@ -184,7 +184,7 @@
     }
     .radio-option input[type="radio"]:checked + label {
       background: var(--accent-dim); border-color: var(--accent);
-      color: var(--accent-hover); font-weight: 600;
+      color: var(--accent-hover); /* gleiche Schriftstärke: sonst wird der Knopf breiter und bricht um */
     }
 
     /* Toggle-Grid */
@@ -275,8 +275,8 @@
      * ==================================================== */
     .job-card {
       background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: var(--radius-xl); padding: var(--space-lg);
-      margin-bottom: var(--space-md); box-shadow: var(--shadow-sm);
+      border-radius: var(--radius-md); padding: var(--space-md);
+      margin-bottom: var(--space-sm); box-shadow: var(--shadow-sm);
       transition: border-color .15s, box-shadow .15s;
     }
     .job-card:hover { border-color: #353548; box-shadow: var(--shadow-md); }
@@ -420,6 +420,9 @@
       color: var(--text-secondary); white-space: nowrap; }
     .chip--pay { color: #7ee2a8; border-color: #2f6b4a; }
     .fund__line--warn { color: #f0b35b; }
+    .chip--warn { color: #f0b35b; border-color: #6b4f2a; }
+    .fund__title::after { content: ' ↗'; font-weight: 400; color: var(--text-muted); }
+    .job-card__age { margin-top: 6px; }
     .fund__foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-sm); margin-top: 6px; }
     .fund__meta { font-size: .72rem; color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
     .fund__moves { display: flex; gap: 8px; flex-shrink: 0; }
@@ -604,11 +607,11 @@
           </div>
           <div class="radio-option">
             <input type="radio" name="contract" id="c-perm" value="permanent" />
-            <label for="c-perm">Nur unbefristet</label>
+            <label for="c-perm">Unbefristet</label>
           </div>
           <div class="radio-option">
             <input type="radio" name="contract" id="c-fixed" value="fixed_term" />
-            <label for="c-fixed">Nur befristet</label>
+            <label for="c-fixed">Befristet</label>
           </div>
         </div>
       </div>
@@ -1191,52 +1194,25 @@ function escHtml(v) {
 const httpUrl = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : 'https://www.arbeitsagentur.de/jobsuche/');
 
 function renderCard(job) {
-  const tags = buildTags(job);
-  const tagHtml = tags.map(t => `<span class="tag ${t.css}">${escHtml(t.text)}</span>`).join('');
-
+  // Gleicher Aufbau wie die Fundkarten: Titel als Link, Firma · Ort · km, Info-Chips, Beruf laut BA, Alter.
+  const d = job.details || {};
+  const chips = [];
+  if (job.fromBA) chips.push(`<span class="chip${d.pay ? ' chip--pay' : ''}">💶 ${d.pay ? escHtml(d.pay) : 'kein Lohn angegeben'}</span>`);
+  [d.contract, d.workTime, d.start].filter(Boolean).forEach(c => chips.push(`<span class="chip">${escHtml(c)}</span>`));
+  if (!job.fromBA) buildTags(job).filter(t => /^tag--(perm|fixed|worktime)$/.test(t.css)).forEach(t => chips.push(`<span class="chip">${escHtml(t.text)}</span>`));
+  // Hinweise, die gegen eine Stelle sprechen können (orange)
+  const warns = buildTags(job).filter(t => /^tag--(temp|recruit|training|cond-req)$/.test(t.css))
+    .map(t => `<span class="chip chip--warn">${escHtml(t.text)}</span>`);
+  const age = typeof ageText === 'function' ? ageText(job.publishedAt) : '';
   return `
     <article class="job-card">
-      <div class="job-card__header">
-        <div class="job-card__logo">${escHtml(job.emoji)}</div>
-        <div class="job-card__info">
-          <h2 class="job-card__title">${escHtml(job.title)}</h2>
-          <p class="job-card__company">${escHtml(job.company)}</p>
-          ${excludedMark(job)}
-        </div>
-      </div>
-      <div class="job-card__meta">
-        <span class="job-meta-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Z"/>
-            <circle cx="12" cy="9" r="2.5"/>
-          </svg>
-          ${escHtml(job.location)}
-        </span>
-        <span class="job-meta-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/>
-          </svg>
-          ca. ${escHtml(job.distanceKm)} km
-        </span>
-        <span class="job-meta-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
-          </svg>
-          ${escHtml(job.publishedAt)}
-        </span>
-      </div>
-      <p class="job-card__desc">${escHtml(job.description)}</p>
-      <div class="job-card__tags">${tagHtml}</div>
-      <div class="job-card__footer">
-        <span class="job-card__source">📌 ${escHtml(job.source)}</span>
-        <a class="btn-outline" href="${escHtml(httpUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-            <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
-          </svg>
-          Originalanzeige öffnen
-        </a>
-      </div>
+      <a class="fund__title" href="${escHtml(httpUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">${escHtml(job.title)}</a>
+      <div class="fund__line">${escHtml(job.company)} · ${escHtml(job.location)}${typeof job.distanceKm === 'number' && job.fromBA ? ` · ${escHtml(job.distanceKm)} km` : ''}</div>
+      ${chips.length || warns.length ? `<div class="fund__chips">${chips.join('')}${warns.join('')}</div>` : ''}
+      ${job.profession ? `<div class="fund__line${d.professionMismatch ? ' fund__line--warn' : ''}">Beruf laut BA: ${escHtml(job.profession)}</div>` : ''}
+      ${!job.fromBA && job.description ? `<div class="fund__line">${escHtml(job.description)}</div>` : ''}
+      ${excludedMark(job)}
+      ${age ? `<div class="fund__meta job-card__age">${escHtml(age)}</div>` : ''}
     </article>`;
 }
 

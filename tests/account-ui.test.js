@@ -479,15 +479,24 @@ test('[simuliert] Kontomenü: oben rechts in der Kopfzeile, zu Beginn zu; Tippen
   assert.equal(await s.visible('#account-name'), false);
 });
 
-test('[simuliert] Arbeitsvertrag: drei Knöpfe in einer Zeile, Text passt (320/360/412 px, auch große Schrift)', { skip }, async t => {
+test('[simuliert] Arbeitsvertrag: drei Knöpfe in einer Zeile, Text einzeilig bei jeder Auswahl (320/360/412 px, auch große Schrift)', { skip }, async t => {
   const s = await session(t, { loggedIn: false });
   for (const [w, fs] of [[320, 16], [360, 21], [412, 16], [412, 21]]) {
     await s.page.setViewportSize({ width: w, height: 900 });
     await s.page.evaluate(f => { document.documentElement.style.fontSize = f + 'px'; }, fs);
-    const r = await s.page.$$eval('.radio-option label', ls => ls.map(l => { const b = l.getBoundingClientRect(); return { top: b.top, right: b.right, over: l.scrollWidth > l.clientWidth + 1 }; }));
-    assert.equal(r.length, 3);
-    assert.equal(new Set(r.map(x => Math.round(x.top))).size, 1, `${w}px/${fs}px: nicht einzeilig`);
-    assert.deepEqual(r.filter(x => x.over), [], `${w}px/${fs}px: Text abgeschnitten`);
+    // jede Auswahl prüfen: der gewählte Knopf darf nicht breiter werden und umbrechen
+    for (const id of ['c-egal', 'c-perm', 'c-fixed']) {
+      await s.page.click(`label[for="${id}"]`);
+      const r = await s.page.$$eval('.radio-option label', ls => ls.map(l => {
+        const b = l.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(l);
+        const lines = new Set([...rg.getClientRects()].map(x => Math.round(x.top))).size;
+        return { text: l.textContent, top: b.top, lines, over: l.scrollWidth > l.clientWidth + 1 };
+      }));
+      assert.equal(r.length, 3);
+      assert.equal(new Set(r.map(x => Math.round(x.top))).size, 1, `${w}px/${fs}px: nicht in einer Reihe`);
+      assert.deepEqual(r.filter(x => x.lines !== 1).map(x => x.text), [], `${w}px/${fs}px, ${id} gewählt: Text zweizeilig`);
+      assert.deepEqual(r.filter(x => x.over), [], `${w}px/${fs}px: Text abgeschnitten`);
+    }
     assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}px: seitliches Scrollen`);
   }
 });

@@ -20,6 +20,13 @@ function fakeRedis() {
     SMEMBERS(k) { const e = live(k); return e ? [...e.v] : []; },
     SCARD(k) { const e = live(k); return e ? e.v.size : 0; },
     SISMEMBER(k, m) { const e = live(k); return e && e.v.has(String(m)) ? 1 : 0; },
+    HSET(k, ...fv) { const e = live(k) || { v: new Map(), exp: null }; let n = 0; for (let i = 0; i < fv.length; i += 2) { if (!e.v.has(fv[i])) n++; e.v.set(fv[i], String(fv[i + 1])); } data.set(k, e); return n; },
+    HGETALL(k) { const e = live(k); return e ? [...e.v].flat() : []; },   // wie Upstash REST: flache Liste
+    HMGET(k, ...f) { const e = live(k); return f.map(x => (e && e.v.has(x) ? e.v.get(x) : null)); },
+    HDEL(k, ...f) { const e = live(k); if (!e) return 0; let n = 0; for (const x of f) if (e.v.delete(x)) n++; return n; },
+    ZADD(k, ...sm) { const e = live(k) || { v: new Map(), exp: null }; let n = 0; for (let i = 0; i < sm.length; i += 2) { if (!e.v.has(sm[i + 1])) n++; e.v.set(sm[i + 1], Number(sm[i])); } data.set(k, e); return n; },
+    ZRANGEBYSCORE(k, min, max) { const e = live(k); if (!e) return []; return [...e.v].filter(([, sc]) => sc >= Number(min) && sc <= Number(max)).sort((a, b) => a[1] - b[1]).map(([m]) => m); },
+    ZREM(k, ...m) { const e = live(k); if (!e) return 0; let n = 0; for (const x of m) if (e.v.delete(x)) n++; return n; },
     TTL(k) { const e = live(k); return !e ? -2 : e.exp === null ? -1 : e.exp - now; },
   };
   const run = ([c, ...a]) => {

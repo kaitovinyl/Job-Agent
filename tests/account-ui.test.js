@@ -76,6 +76,12 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
     }
     if (call.method === 'DELETE') { s.searches.splice(i, 1); return json(route, 200, { ok: true }); }
   });
+  s.notifyReply = { status: 200, body: { dry: true, searches: [], messages: [], errors: [] } };
+  await page.route('**/api/notify*', route => {
+    const req = route.request(); const u = new URL(req.url());
+    s.calls.push({ path: 'notify', method: req.method(), dry: u.searchParams.get('dry'), auth: req.headers().authorization || null });
+    json(route, s.notifyReply.status, s.notifyReply.body);
+  });
   t.after(async () => { await browser.close(); srv.close(); });
 
   const base = `http://localhost:${srv.address().port}`;
@@ -284,4 +290,41 @@ test('[simuliert] Nach dem Speichern ist die Liste aufgeklappt und zeigt die neu
   assert.equal(await s.page.evaluate(() => document.getElementById('auto-card').open), true);
   assert.equal(await s.visible('.auto-item'), true);
   assert.match(await s.page.innerText('#auto-card summary'), /\(1\)/);
+});
+
+test('[simuliert] Probelauf-Knopf: POST /api/notify?dry=1 mit Sitzung, Bericht und Nachrichtentext werden angezeigt (als Text)', { skip }, async t => {
+  const s = await session(t, { searches: [sample()] });
+  s.notifyReply = { status: 200, body: { dry: true, found: 2, highlights: 1, errors: [],
+    searches: [{ name: 'Mechaniker MUC', status: 'ok', loaded: 148, matched: 85, new: 2 }],
+    messages: [{ search: 'Mechaniker MUC', text: '🔔 <b>Mechaniker MUC</b>: 2 neue Stellen\n⭐ <b><a href="x">A &amp; B <img src=x onerror="window.__xss=1"></a></b>' }] } };
+  await s.openAuto();
+  await s.page.click('#btn-dry'); await s.page.waitForTimeout(400);
+  const c = s.calls.find(x => x.path === 'notify');
+  assert.equal(c.method, 'POST'); assert.equal(c.dry, '1'); assert.equal(c.auth, 'Bearer ' + SESSION);
+  const txt = await s.page.innerText('#run-result');
+  assert.match(txt, /Probelauf – nichts gespeichert, nichts gesendet/);
+  assert.match(txt, /Mechaniker MUC: geprüft · 148 von der BA geladen \(letzte 28 Tage\), 85 passend · 2 neu/);
+  assert.match(txt, /Neue Funde gesamt: 2 \(⭐ 1 Highlights\)/);
+  assert.match(txt, /⭐ A & B/);
+  assert.equal(await s.page.evaluate(() => window.__xss), undefined);
+  assert.equal(await s.page.locator('#run-result img, #run-result a').count(), 0);
+});
+
+test('[simuliert] „Jetzt prüfen & senden“: erst nach Rückfrage, ohne dry; Fehler (z. B. Wartezeit) wird angezeigt', { skip }, async t => {
+  const s = await session(t, { searches: [sample()] });
+  await s.openAuto();
+  s.confirm = false;
+  await s.page.click('#btn-run'); await s.page.waitForTimeout(300);
+  assert.equal(s.calls.some(x => x.path === 'notify'), false, 'Abbrechen sendet nichts');
+  s.confirm = true;
+  s.notifyReply = { status: 200, body: { dry: false, sent: 1, found: 0, errors: [], searches: [{ name: 'Mechaniker MUC', status: 'ausgangsstand', loaded: 10, matched: 7 }], messages: [] } };
+  await s.page.click('#btn-run'); await s.page.waitForTimeout(400);
+  const c = s.calls.find(x => x.path === 'notify');
+  assert.equal(c.method, 'POST'); assert.equal(c.dry, null);
+  assert.match(await s.page.innerText('#run-result'), /Lauf fertig – 1 Nachricht\(en\) gesendet/);
+  assert.match(await s.page.innerText('#run-result'), /Ausgangsstand/);
+  s.notifyReply = { status: 429, body: { error: 'Bitte eine Minute warten, dann erneut prüfen.' } };
+  await s.page.click('#btn-dry'); await s.page.waitForTimeout(400);
+  assert.match(await s.page.innerText('#auto-msg'), /eine Minute warten/);
+  assert.equal(await s.page.isEnabled('#btn-dry'), true);
 });

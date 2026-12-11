@@ -77,13 +77,13 @@ test('[simuliert] Proxy: angebotsart 1/2/4/34 wird durchgereicht, andere Werte -
   }
 });
 
-test('[simuliert] Proxy: veroeffentlichtseit 0–100 wird durchgereicht, sonst 400 ohne BA-Aufruf', async () => {
-  for (const v of ['0', '7', '100']) {
+test('[simuliert] Proxy: veroeffentlichtseit nur 0/1/7/14/28 (andere ignoriert die BA stillschweigend) -> sonst 400', async () => {
+  for (const v of ['0', '1', '7', '14', '28']) {
     const r = await call({ was: 'a', veroeffentlichtseit: v });
     assert.equal(r.code, 200);
     assert.equal(qs(r.upstream).get('veroeffentlichtseit'), v);
   }
-  for (const v of ['-1', '101', 'x']) {
+  for (const v of ['-1', '2', '30', '100', 'x']) {
     const r = await call({ veroeffentlichtseit: v });
     assert.equal(r.code, 400, v);
     assert.equal(r.upstream, null);

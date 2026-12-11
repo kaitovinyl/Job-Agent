@@ -1,0 +1,69 @@
+// Benachrichtigungslauf.
+//   GET  /api/notify        Header "Authorization: Bearer <CRON_SECRET>" (so ruft Vercel Cron auf) -> alle Personen
+//   POST /api/notify        Header "Authorization: Bearer <Sitzung>" -> nur die eigenen Suchen (Knopf in der App)
+//   ?dry=1                  Probelauf: nichts speichern, nichts senden, nur Bericht mit Nachrichtentext
+const { getRedis, getTelegram, getEnv } = require('./_lib/deps');
+const { accounts, bearer, baseUrl, safeEqual } = require('./_lib/accounts');
+const { searchStore } = require('./_lib/searches');
+const { fetchAllForSearch } = require('./_lib/ba');
+const { runForUser } = require('./_lib/notifier');
+
+const USER_COOLDOWN = 60;     // Sekunden zwischen zwei Läufen aus der App
+const LOCK_TTL = 290;         // ein Zeitplan-Lauf gleichzeitig (Funktion läuft max. 300 s)
+
+let fetchBAOverride = null;
+function setFetchBAForTests(f) { fetchBAOverride = f; }
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
+  const env = getEnv();
+  const dry = req.query && (req.query.dry === '1' || req.query.dry === 'true');
+  const token = bearer(req);
+  const fetchBA = fetchBAOverride || (s => fetchAllForSearch(s));
+  const appUrl = (env.APP_URL || baseUrl(req)).replace(/\/+$/, '');
+
+  try {
+    const redis = getRedis();
+    const acc = accounts(redis);
+    const store = searchStore(redis);
+
+    // Zeitplan: nur mit CRON_SECRET, nur GET
+    if (req.method === 'GET') {
+      if (!env.CRON_SECRET || !safeEqual(token || '', env.CRON_SECRET)) return res.status(401).json({ error: 'Nicht berechtigt.' });
+      if (!dry && (await redis.cmd('SET', 'lock:notify', '1', 'NX', 'EX', String(LOCK_TTL))) !== 'OK') {
+        return res.status(409).json({ error: 'Ein Lauf ist bereits aktiv.' });
+      }
+      const telegram = dry ? null : getTelegram();
+      const uids = (await redis.cmd('SMEMBERS', 'users')) || [];
+      const results = [];
+      for (const uid of uids) {
+        try {
+          const user = await acc.getUser(uid);
+          if (!user) continue;
+          const r = await runForUser({ redis, telegram, fetchBA, user, searches: await store.list(uid), dry, appUrl });
+          results.push({ uid, found: r.found, highlights: r.highlights, sent: r.sent, errors: r.errors, searches: r.searches });
+        } catch (e) {
+          console.error('Lauf-Fehler', uid, e && e.message);
+          results.push({ uid, errors: [String(e && e.message)] });
+        }
+      }
+      if (!dry) await redis.cmd('DEL', 'lock:notify');
+      return res.status(200).json({ ok: true, dry, users: results.length, results });
+    }
+
+    // App: eigene Suchen, mit Sitzung
+    const user = await acc.sessionUser(token);
+    if (!user) return res.status(401).json({ error: 'Nicht angemeldet.' });
+    if ((await redis.cmd('SET', `rl:notify:${user.uid}`, '1', 'NX', 'EX', String(USER_COOLDOWN))) !== 'OK') {
+      return res.status(429).json({ error: 'Bitte eine Minute warten, dann erneut prüfen.' });
+    }
+    const telegram = dry ? null : getTelegram();
+    const report = await runForUser({ redis, telegram, fetchBA, user, searches: await store.list(user.uid), dry, appUrl });
+    return res.status(200).json(report);
+  } catch (err) {
+    console.error('Benachrichtigung-Fehler:', err && err.message);
+    return res.status(503).json({ error: 'Lauf derzeit nicht möglich (Speicher oder Bot nicht erreichbar).' });
+  }
+};
+module.exports.setFetchBAForTests = setFetchBAForTests;

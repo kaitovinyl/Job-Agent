@@ -120,3 +120,15 @@ test('[live] Automatische Suchen: /api/searches ohne gültige Anmeldung nie 200;
   assert.ok([401, 503].includes(post), `post: ${post}`);
   assert.equal(await st('/api/searches', { method: 'PATCH' }), 405);
 });
+
+test('[live] Benachrichtigung: /api/notify lädt (inkl. filters.js), ohne Berechtigung nie 200', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  const get = await st('/api/notify');
+  const getFake = await st('/api/notify', { headers: { authorization: 'Bearer falsch' } });
+  const post = await st('/api/notify', { method: 'POST', headers: { authorization: 'Bearer ' + 'a'.repeat(64) } });
+  t.diagnostic(`get=${get}, getFake=${getFake}, post=${post}`);
+  assert.equal(get, 401); assert.equal(getFake, 401);         // 500 hieße: Funktion lädt nicht
+  assert.ok([401, 503].includes(post), `post: ${post}`);
+  assert.equal(await st('/api/notify', { method: 'PUT' }), 405);
+  assert.equal(await st('/api/ba-jobs?was=x&veroeffentlichtseit=2'), 400);   // nur 0/1/7/14/28
+});

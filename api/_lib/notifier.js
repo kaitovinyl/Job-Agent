@@ -1,0 +1,190 @@
+// Benachrichtigungsdienst: holt je Suche die BA-Stellen, filtert sie mit filters.js (wie die App),
+// erkennt neue Stellen über die Merkliste, markiert Highlights, speichert Funde und schickt Telegram-Nachrichten.
+//
+// Schlüssel im Speicher (je Nutzer getrennt):
+//   seen:<uid>:<sid>   Hash referenznummer -> zuletzt gesehen (Unix-Sek.); gelöscht 30 Tage nach dem letzten Auftauchen
+//   base:<uid>:<sid>   Zeitpunkt des Ausgangsstands (Unix-Sek.); fehlt er oder sind die Kriterien neuer -> neuer Ausgangsstand
+//   funde:<uid>        Hash referenznummer -> Fund (JSON); 60 Tage lang
+//   fundidx:<uid>      Sorted Set (Fundzeit -> referenznummer), zum Aufräumen nach 60 Tagen
+const { mapBAJobToLocalFormat, filterJobs } = require('../../filters.js');   // dieselbe Datei wie in der App
+const { escapeHtml } = require('./telegram');
+const { DAYS } = require('./ba');
+
+const DAY = 24 * 3600;
+const SEEN_TTL = 30 * DAY;
+const FUND_TTL = 60 * DAY;
+const MAX_IN_MESSAGE = 10;
+const HIGHLIGHT_MIN = 2;          // mindestens 2 von 3 Kriterien (Test, ggf. nachjustieren)
+const TZ = 'Europe/Berlin';
+
+const berlinDate = d => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); // YYYY-MM-DD
+const berlinStamp = d => new Intl.DateTimeFormat('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+const addDays = (ymd, n) => { const t = new Date(ymd + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Wunschwort: Treffer am Wortanfang, Groß-/Kleinschreibung egal ("SPS" trifft "SPS-Programmierer", nicht "Ersps")
+function wishMatches(words, texts) {
+  const hay = texts.filter(Boolean).join(' \n ');
+  return (words || []).filter(w => w && new RegExp(`(^|[^\\p{L}\\p{N}])${escRe(w)}`, 'iu').test(hay));
+}
+
+// Highlights: neu (heute/gestern erstveröffentlicht), nah (inneres Drittel des Umkreises), Wunschwort (Titel/Beruf)
+function highlightsFor(raw, search, today) {
+  const h = [];
+  const pub = typeof raw.datumErsteVeroeffentlichung === 'string' ? raw.datumErsteVeroeffentlichung.slice(0, 10) : '';
+  if (pub && pub >= addDays(today, -1)) h.push('neu');
+  if (typeof raw.entfernung === 'number' && raw.entfernung <= search.radius / 3) h.push('nah');
+  const words = wishMatches(search.wishWords, [raw.stellenangebotsTitel, raw.hauptberuf]);
+  if (words.length) h.push('wunschwort');
+  return { list: h, words, isHighlight: h.length >= HIGHLIGHT_MIN };
+}
+
+function stateFor(search) {
+  const f = search.filters || {};
+  return { query: search.query, location: search.location, radius: search.radius, contract: f.contract || 'egal',
+    fullTime: f.fullTime !== false, partTime: f.partTime !== false, showShift: !!f.showShift, showNight: !!f.showShift,
+    hideTemp: !!f.hideTemp, hideRecruiter: !!f.hideRecruiter, hideTraining: !!f.hideTraining, strictQuery: !!f.strictQuery };
+}
+
+// Wendet dieselben Filter an wie die App. Liefert [{ raw, job }]
+function matchSearch(rawJobs, search) {
+  const pairs = rawJobs.map((raw, i) => ({ raw, job: mapBAJobToLocalFormat(raw, i) }));
+  const kept = new Set(filterJobs(pairs.map(p => p.job), stateFor(search)));
+  return pairs.filter(p => kept.has(p.job));
+}
+
+const HL_LABEL = { neu: 'neu', nah: 'nah', wunschwort: 'Wunschwort' };
+
+function buildMessage(search, funde, { appUrl, now, otherNames = {} }) {
+  const sorted = [...funde].sort((a, b) => (b.hl - a.hl) || String(b.publishedAt).localeCompare(String(a.publishedAt)));
+  const shown = sorted.slice(0, MAX_IN_MESSAGE);
+  const nHl = funde.filter(f => f.hl).length;
+  const lines = [`🔔 <b>${escapeHtml(search.name)}</b>: ${funde.length} neue Stelle${funde.length === 1 ? '' : 'n'}` + (nHl ? ` (⭐ ${nHl} Highlight${nHl === 1 ? '' : 's'})` : ''), ''];
+  for (const f of shown) {
+    const km = typeof f.distanceKm === 'number' ? ` · ${f.distanceKm} km` : '';
+    lines.push(`${f.hl ? '⭐ ' : ''}<b><a href="${escapeHtml(f.link)}">${escapeHtml(String(f.title).slice(0, 120))}</a></b>`);
+    lines.push(`${escapeHtml(String(f.company).slice(0, 80))} · ${escapeHtml(f.location)}${km}`);
+    const extra = [];
+    if (f.highlights.length) extra.push(f.highlights.map(h => HL_LABEL[h]).join(' · ') + (f.wishHits.length ? ` (${escapeHtml(f.wishHits.join(', '))})` : ''));
+    if (otherNames[f.refnr]) extra.push(`auch in: ${escapeHtml(otherNames[f.refnr].join(', '))}`);
+    if (extra.length) lines.push(`<i>${extra.join(' – ')}</i>`);
+    lines.push('');
+  }
+  if (sorted.length > shown.length) lines.push(`+${sorted.length - shown.length} weitere`, '');
+  if (appUrl) lines.push(`📱 Alle Funde in der App: ${escapeHtml(appUrl)}`);
+  lines.push(`🕖 ${berlinStamp(now)}`);
+  return lines.join('\n');
+}
+
+function baselineMessage(search, count, changed) {
+  const head = changed ? `🔄 <b>${escapeHtml(search.name)}</b>: Kriterien geändert, neuer Ausgangsstand gespeichert`
+                       : `✅ <b>${escapeHtml(search.name)}</b>: Ausgangsstand gespeichert`;
+  return `${head} (${count} passende Stelle${count === 1 ? '' : 'n'} der letzten ${DAYS} Tage).\nAb jetzt melde ich nur neue Stellen.`;
+}
+
+// Ein Lauf für eine Person. dry=true: nichts speichern, nichts senden, nur Bericht.
+async function runForUser({ redis, telegram, fetchBA, user, searches, now = new Date(), dry = false, appUrl = '', sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const nowSec = Math.floor(now.getTime() / 1000);
+  const today = berlinDate(now);
+  const report = { uid: user.uid, dry, searches: [], messages: [], errors: [] };
+  const fresh = [];   // { search, matched: [{raw, job, hl}] } für Suchen im Normalbetrieb
+
+  for (const search of searches) {
+    const r = { id: search.id, name: search.name };
+    report.searches.push(r);
+    if (!search.active) { r.status = 'pausiert'; continue; }
+    let res;
+    try { res = await fetchBA(search); } catch (e) {
+      r.status = 'fehler'; r.error = `BA-Abruf fehlgeschlagen: ${e.message}`; report.errors.push(`${search.name}: ${r.error}`);
+      continue;   // Merkliste unverändert lassen
+    }
+    const matched = matchSearch(res.jobs, search);
+    Object.assign(r, { loaded: res.jobs.length, total: res.total, matched: matched.length, capped: res.capped });
+
+    const baseAt = Number(await redis.cmd('GET', `base:${user.uid}:${search.id}`)) || 0;
+    const criteriaAt = Math.floor(Date.parse(search.criteriaChangedAt || 0) / 1000) || 0;
+    const seenKey = `seen:${user.uid}:${search.id}`;
+    if (!baseAt || baseAt < criteriaAt) {
+      r.status = 'ausgangsstand';
+      const text = baselineMessage(search, matched.length, !!baseAt);
+      report.messages.push({ search: search.name, text });
+      if (!dry) {
+        const cmds = [['DEL', seenKey]];
+        if (matched.length) cmds.push(['HSET', seenKey, ...matched.flatMap(m => [m.raw.referenznummer, String(nowSec)])]);
+        cmds.push(['SET', `base:${user.uid}:${search.id}`, String(nowSec)]);
+        await redis.pipeline(cmds);
+      }
+      continue;
+    }
+    const seenFlat = await redis.cmd('HGETALL', seenKey) || [];
+    const seen = new Map();
+    for (let i = 0; i < seenFlat.length; i += 2) seen.set(seenFlat[i], Number(seenFlat[i + 1]));
+    const newOnes = matched.filter(m => !seen.has(m.raw.referenznummer));
+    r.status = 'ok'; r.new = newOnes.length;
+    if (!dry) {
+      const current = new Set(matched.map(m => m.raw.referenznummer));
+      const stale = [...seen].filter(([ref, t]) => !current.has(ref) && t < nowSec - SEEN_TTL).map(([ref]) => ref);
+      const cmds = [];
+      if (matched.length) cmds.push(['HSET', seenKey, ...matched.flatMap(m => [m.raw.referenznummer, String(nowSec)])]);
+      if (stale.length) cmds.push(['HDEL', seenKey, ...stale]);
+      if (cmds.length) await redis.pipeline(cmds);
+    }
+    fresh.push({ search, newOnes });
+  }
+
+  // Eine Stelle, die zu mehreren Suchen passt, nur einmal melden (bei der ersten Suche, mit „auch in: …“)
+  const allRefs = [...new Set(fresh.flatMap(f => f.newOnes.map(m => m.raw.referenznummer)))];
+  const already = new Set();
+  if (allRefs.length) {
+    const got = await redis.cmd('HMGET', `funde:${user.uid}`, ...allRefs) || [];
+    allRefs.forEach((ref, i) => { if (got[i]) already.add(ref); });   // früher schon gemeldet
+  }
+  const owner = new Map(), names = new Map();
+  for (const { search, newOnes } of fresh) for (const m of newOnes) {
+    const ref = m.raw.referenznummer;
+    if (already.has(ref)) continue;
+    if (!owner.has(ref)) { owner.set(ref, { search, m }); names.set(ref, []); } else names.get(ref).push(search.name);
+  }
+  const funde = [];
+  const perSearch = new Map();
+  for (const [ref, { search, m }] of owner) {
+    const hl = highlightsFor(m.raw, search, today);
+    const allIds = [search.id, ...fresh.filter(f => f.search !== search && f.newOnes.some(x => x.raw.referenznummer === ref)).map(f => f.search.id)];
+    const f = { refnr: ref, title: m.job.title, company: m.job.company, location: m.job.location,
+      distanceKm: typeof m.raw.entfernung === 'number' ? m.raw.entfernung : null, publishedAt: m.job.publishedAt, link: m.job.sourceUrl,
+      searchIds: allIds, searchNames: [search.name, ...names.get(ref)], highlights: hl.list, wishHits: hl.words, hl: hl.isHighlight,
+      foundAt: nowSec, day: today, status: 'neu' };
+    funde.push(f);
+    if (!perSearch.has(search.id)) perSearch.set(search.id, { search, list: [] });
+    perSearch.get(search.id).list.push(f);
+  }
+  const other = Object.fromEntries([...names].filter(([, n]) => n.length));
+  for (const { search, list } of perSearch.values()) {
+    report.messages.push({ search: search.name, text: buildMessage(search, list, { appUrl, now, otherNames: other }), count: list.length });
+  }
+  report.found = funde.length;
+  report.highlights = funde.filter(f => f.hl).length;
+  if (dry) return report;
+
+  // Erst speichern, dann senden: bricht der Lauf ab, wird nichts doppelt gemeldet
+  const cmds = [];
+  if (funde.length) {
+    cmds.push(['HSET', `funde:${user.uid}`, ...funde.flatMap(f => [f.refnr, JSON.stringify(f)])]);
+    cmds.push(['ZADD', `fundidx:${user.uid}`, ...funde.flatMap(f => [String(f.foundAt), f.refnr])]);
+  }
+  const old = await redis.cmd('ZRANGEBYSCORE', `fundidx:${user.uid}`, '0', String(nowSec - FUND_TTL)) || [];
+  if (old.length) cmds.push(['HDEL', `funde:${user.uid}`, ...old], ['ZREM', `fundidx:${user.uid}`, ...old]);
+  if (cmds.length) await redis.pipeline(cmds);
+
+  report.sent = 0;
+  for (let i = 0; i < report.messages.length; i++) {
+    if (i > 0) await sleep(1100);   // Telegram: höchstens ca. 1 Nachricht pro Sekunde je Chat
+    try { await telegram.send(user.uid, report.messages[i].text); report.sent++; } catch (e) {
+      report.errors.push(`Telegram: ${e.message}`);
+      if (e.code === 403) break;   // Bot blockiert -> weitere Versuche sinnlos
+    }
+  }
+  return report;
+}
+
+module.exports = { runForUser, buildMessage, highlightsFor, wishMatches, matchSearch, stateFor, berlinDate, HIGHLIGHT_MIN, MAX_IN_MESSAGE, SEEN_TTL, FUND_TTL };

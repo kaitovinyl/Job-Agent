@@ -1,0 +1,105 @@
+// Simuliert: Endpunkt /api/notify (Zeitplan-Aufruf mit CRON_SECRET, App-Aufruf mit Sitzung, Probelauf).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { setDepsForTests } = require('../api/_lib/deps');
+const { accounts } = require('../api/_lib/accounts');
+const { searchStore } = require('../api/_lib/searches');
+const { fakeRedis } = require('./fake-redis');
+const notify = require('../api/notify.js');
+
+const CRON = 'cron_secret_1234567890abcdef';
+
+async function world({ env = { CRON_SECRET: CRON } } = {}) {
+  const redis = fakeRedis();
+  const sent = [];
+  const telegram = { async send(chatId, text) { sent.push({ chatId: String(chatId), text }); } };
+  setDepsForTests({ redis, telegram, env });
+  const baCalls = [];
+  notify.setFetchBAForTests(async s => { baCalls.push(s.id); return { jobs: [], total: 0, capped: false }; });
+  const acc = accounts(redis), store = searchStore(redis);
+  await acc.createUser('1001', 'Kai', true); await acc.createUser('2002', 'Freund', false);
+  const s1 = await store.create('1001', { query: 'Mechaniker', location: 'München', radius: 25 });
+  const s2 = await store.create('2002', { query: 'Koch', location: 'Ulm', radius: 10 });
+  const session = await acc.createSession('1001');
+  return { redis, sent, baCalls, s1, s2, session };
+}
+async function call({ method = 'GET', query = {}, headers = {} } = {}) {
+  const out = { headers: {} };
+  const res = { status(c) { out.code = c; return this; }, json(b) { out.body = b; return this; }, setHeader(k, v) { out.headers[k] = v; } };
+  await notify({ method, query, headers: { host: 'job-agent.example', ...headers } }, res);
+  return out;
+}
+const cron = (q = {}) => call({ query: q, headers: { authorization: `Bearer ${CRON}` } });
+
+test.after(() => { setDepsForTests(null); notify.setFetchBAForTests(null); });
+
+test('[simuliert] Notify: Zeitplan-Aufruf ohne/mit falschem CRON_SECRET -> 401, nichts abgerufen; falsche Methode 405', async () => {
+  const w = await world();
+  assert.equal((await call()).code, 401);
+  assert.equal((await call({ headers: { authorization: 'Bearer falsch' } })).code, 401);
+  assert.equal((await call({ method: 'DELETE' })).code, 405);
+  assert.deepEqual(w.baCalls, []);
+  assert.equal(w.sent.length, 0);
+});
+
+test('[simuliert] Notify: ohne gesetztes CRON_SECRET ist der Zeitplan-Aufruf immer gesperrt', async () => {
+  const w = await world({ env: {} });
+  assert.equal((await call({ headers: { authorization: 'Bearer ' } })).code, 401);
+  assert.equal((await call({ headers: { authorization: 'Bearer undefined' } })).code, 401);
+  assert.deepEqual(w.baCalls, []);
+});
+
+test('[simuliert] Notify: Zeitplan läuft für alle Personen, jede bekommt nur ihre eigene Nachricht', async () => {
+  const w = await world();
+  const r = await cron();
+  assert.equal(r.code, 200);
+  assert.equal(r.body.users, 2);
+  assert.deepEqual(w.baCalls.sort(), [w.s1.id, w.s2.id].sort());
+  assert.deepEqual(w.sent.map(m => m.chatId).sort(), ['1001', '2002']);
+  assert.match(w.sent.find(m => m.chatId === '2002').text, /Koch – Ulm/);
+  assert.equal(w.redis.data.has('lock:notify'), false, 'Sperre wieder freigegeben');
+});
+
+test('[simuliert] Notify: zweiter Zeitplan-Lauf während eines aktiven -> 409, kein Abruf', async () => {
+  const w = await world();
+  await w.redis.cmd('SET', 'lock:notify', '1', 'NX', 'EX', '290');
+  assert.equal((await cron()).code, 409);
+  assert.deepEqual(w.baCalls, []);
+});
+
+test('[simuliert] Notify aus der App: ohne Sitzung 401; mit Sitzung nur eigene Suchen; zweiter Aufruf innerhalb 1 Min. -> 429', async () => {
+  const w = await world();
+  assert.equal((await call({ method: 'POST' })).code, 401);
+  const r = await call({ method: 'POST', headers: { authorization: `Bearer ${w.session}` } });
+  assert.equal(r.code, 200);
+  assert.deepEqual(w.baCalls, [w.s1.id]);
+  assert.deepEqual(w.sent.map(m => m.chatId), ['1001']);
+  assert.equal((await call({ method: 'POST', headers: { authorization: `Bearer ${w.session}` } })).code, 429);
+  w.redis.advance(61);
+  assert.equal((await call({ method: 'POST', query: { dry: '1' }, headers: { authorization: `Bearer ${w.session}` } })).code, 200);
+});
+
+test('[simuliert] Notify-Probelauf aus der App: Nachrichtentext im Bericht, nichts gesendet, kein Ausgangsstand gespeichert', async () => {
+  const w = await world();
+  const r = await call({ method: 'POST', query: { dry: '1' }, headers: { authorization: `Bearer ${w.session}` } });
+  assert.equal(r.code, 200);
+  assert.equal(r.body.dry, true);
+  assert.match(r.body.messages[0].text, /Ausgangsstand gespeichert/);
+  assert.equal(w.sent.length, 0);
+  assert.equal(w.redis.data.has(`base:1001:${w.s1.id}`), false);
+});
+
+test('[simuliert] Notify: App-Link in Nachrichten zeigt auf APP_URL, sonst auf die aufgerufene Adresse', async () => {
+  const w = await world({ env: { CRON_SECRET: CRON } });
+  // Ausgangsstand, dann eine neue Stelle, damit eine Fundnachricht mit Link entsteht
+  await cron();
+  notify.setFetchBAForTests(async s => ({ jobs: s.id === w.s1.id ? [{ referenznummer: 'N-1', stellenangebotsTitel: 'Mechaniker', firma: 'F', entfernung: 3,
+    vertragsdauer: 'UNBEFRISTET', arbeitszeitVollzeit: true, arbeitszeitSchichtNachtWochenende: false, stellenangebotsart: 'ARBEIT' }] : [], total: 1, capped: false }));
+  await cron();
+  assert.match(w.sent.at(-1).text, /App: https:\/\/job-agent\.example/);
+});
+
+test('[simuliert] Notify: Speicher nicht erreichbar -> 503', async () => {
+  setDepsForTests({ redis: { cmd: async () => { throw new Error('down'); }, pipeline: async () => { throw new Error('down'); } }, telegram: {}, env: { CRON_SECRET: CRON } });
+  assert.equal((await cron()).code, 503);
+});

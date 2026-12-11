@@ -395,6 +395,14 @@
     .auto-item__status { font-size: .75rem; color: var(--success); white-space: nowrap; }
     .auto-item__status.paused { color: var(--text-muted); }
     .auto-item__line { font-size: .8125rem; color: var(--text-secondary); margin-top: 4px; overflow-wrap: anywhere; }
+    .run-btns { flex-wrap: wrap; margin-top: var(--space-sm); }
+    .run-btns > button { flex: 1 0 auto; width: auto; padding: 10px; font-size: .8125rem; }
+    .run-result { margin-top: var(--space-sm); padding: var(--space-md); background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--radius-md); font-size: .8125rem; color: var(--text-secondary); }
+    .run-result h3 { font-size: .875rem; color: var(--text-primary); margin-bottom: var(--space-xs); }
+    .run-result .run-line { margin-bottom: 4px; overflow-wrap: anywhere; }
+    .run-result .run-msg { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-sm); padding: var(--space-sm);
+      border-left: 3px solid var(--accent); background: var(--bg-card); }
     .auto-item .row-btns { margin-top: var(--space-sm); flex-wrap: wrap; }
     /* Reicht der Platz nicht (schmales Handy, große Systemschrift), rutschen Knöpfe in eine zweite Zeile */
     .auto-item .row-btns button { flex: 1 0 auto; width: auto; padding: 8px 10px; font-size: .8125rem; }
@@ -437,6 +445,11 @@
     <summary><span>Automatische Suchen (<span id="auto-count">0</span>)</span><span class="auto-chev" aria-hidden="true">▾</span></summary>
     <p class="sub" id="auto-sub"></p>
     <div id="auto-list"></div>
+    <div class="row-btns run-btns">
+      <button class="btn-secondary" id="btn-dry" type="button">Probelauf (ohne Nachricht)</button>
+      <button class="btn-secondary" id="btn-run" type="button">Jetzt prüfen &amp; senden</button>
+    </div>
+    <div class="run-result" id="run-result" hidden></div>
     <p class="form-msg" id="auto-msg" aria-live="polite"></p>
   </details>
 
@@ -1591,7 +1604,7 @@ function filterLabels(f) {
 
 function renderAutoList() {
   $id('auto-count').textContent = autoSearches.length;
-  $id('auto-sub').textContent = `${autoSearches.length} von ${autoMax} – Telegram-Benachrichtigung ist noch nicht aktiv (folgt).`;
+  $id('auto-sub').textContent = `${autoSearches.length} von ${autoMax} – Versand 2× täglich startet erst nach Freigabe. Bis dahin unten von Hand prüfen.`;
   $id('auto-list').innerHTML = autoSearches.length === 0
     ? '<p class="auto-item__line">Noch keine. Stell oben eine Suche mit Filtern ein und tippe auf „Als automatische Suche speichern".</p>'
     : autoSearches.map(s => `
@@ -1732,6 +1745,57 @@ $id('sv-cancel').addEventListener('click', () => { $id('save-panel').hidden = tr
 $id('sv-ok').addEventListener('click', saveAutoSearch);
 $id('btn-edit-cancel').addEventListener('click', () => { setEditing(null); $id('save-panel').hidden = true; });
 $id('auto-list').addEventListener('click', onAutoListClick);
+
+// Lauf aus der App: Probelauf (nichts speichern/senden) oder echter Lauf für die eigenen Suchen
+const STATUS_TEXT = { ok: 'geprüft', ausgangsstand: 'Ausgangsstand', pausiert: 'pausiert', fehler: 'Fehler' };
+const plainText = html => String(html).replace(/<[^>]+>/g, '')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function renderRunResult(r) {
+  const box = $id('run-result');
+  box.replaceChildren();
+  const h = document.createElement('h3');
+  h.textContent = r.dry ? 'Probelauf – nichts gespeichert, nichts gesendet' : `Lauf fertig – ${r.sent || 0} Nachricht(en) gesendet`;
+  box.append(h);
+  for (const s of r.searches || []) {
+    const d = document.createElement('div'); d.className = 'run-line';
+    const parts = [`${s.name}: ${STATUS_TEXT[s.status] || s.status}`];
+    if (typeof s.loaded === 'number') parts.push(`${s.loaded} von der BA geladen (letzte 28 Tage), ${s.matched} passend`);
+    if (typeof s.new === 'number') parts.push(`${s.new} neu`);
+    if (s.error) parts.push(s.error);
+    d.textContent = parts.join(' · ');
+    box.append(d);
+  }
+  if (typeof r.found === 'number') {
+    const d = document.createElement('div'); d.className = 'run-line';
+    d.textContent = `Neue Funde gesamt: ${r.found}` + (r.highlights ? ` (⭐ ${r.highlights} Highlights)` : '');
+    box.append(d);
+  }
+  for (const m of r.messages || []) {
+    const pre = document.createElement('div'); pre.className = 'run-msg';
+    pre.textContent = plainText(m.text);
+    box.append(pre);
+  }
+  for (const e of r.errors || []) {
+    const d = document.createElement('div'); d.className = 'run-line form-msg error'; d.textContent = e; box.append(d);
+  }
+  box.hidden = false;
+}
+async function runNow(dry) {
+  const btns = [$id('btn-dry'), $id('btn-run')];
+  btns.forEach(b => { b.disabled = true; });
+  $id('auto-msg').className = 'form-msg';
+  $id('auto-msg').textContent = 'Läuft … (kann bis zu einer Minute dauern)';
+  try {
+    renderRunResult(await apiCall(`/api/notify${dry ? '?dry=1' : ''}`, { method: 'POST' }));
+    $id('auto-msg').textContent = '';
+  } catch (e) {
+    $id('auto-msg').textContent = e.message; $id('auto-msg').className = 'form-msg error';
+  } finally { btns.forEach(b => { b.disabled = false; }); }
+}
+$id('btn-dry').addEventListener('click', () => runNow(true));
+$id('btn-run').addEventListener('click', () => {
+  if (confirm('Jetzt alle aktiven Suchen prüfen und neue Stellen per Telegram senden?')) runNow(false);
+});
 initAccount();
 
 /* ======================================================

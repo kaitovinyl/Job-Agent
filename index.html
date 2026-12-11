@@ -422,7 +422,11 @@
     .fund__line--warn { color: #f0b35b; }
     .chip--warn { color: #f0b35b; border-color: #6b4f2a; }
     .fund__title::after { content: ' ↗'; font-weight: 400; color: var(--text-muted); }
-    .job-card__age { margin-top: 6px; }
+    .desc-btn { cursor: pointer; font-family: inherit; color: var(--accent-hover); }
+    .desc { white-space: pre-line; font-size: .8125rem; line-height: 1.45; color: var(--text-secondary); margin-top: 8px; padding: 8px 10px;
+      background: var(--bg-input); border-radius: var(--radius-md); max-height: 60vh; overflow: auto; overflow-wrap: anywhere; }
+    .desc__flags { font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
+    .desc__flags--warn { color: #f0b35b; }
     .fund__foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-sm); margin-top: 6px; }
     .fund__meta { font-size: .72rem; color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
     .fund__moves { display: flex; gap: 8px; flex-shrink: 0; }
@@ -1203,17 +1207,45 @@ function renderCard(job) {
   // Hinweise, die gegen eine Stelle sprechen können (orange)
   const warns = buildTags(job).filter(t => /^tag--(temp|recruit|training|cond-req)$/.test(t.css))
     .map(t => `<span class="chip chip--warn">${escHtml(t.text)}</span>`);
-  const age = typeof ageText === 'function' ? ageText(job.publishedAt) : '';
+  const ref = resultRef(job);
+  if (ref) { resultJobs.set(ref, job); chips.push(descButton(ref)); }
   return `
-    <article class="job-card">
+    <article class="job-card"${ref ? ` data-ref="${escHtml(ref)}" data-km="${escHtml(job.distanceKm)}"` : ''}>
       <a class="fund__title" href="${escHtml(httpUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">${escHtml(job.title)}</a>
       <div class="fund__line">${escHtml(job.company)} · ${escHtml(job.location)}${typeof job.distanceKm === 'number' && job.fromBA ? ` · ${escHtml(job.distanceKm)} km` : ''}</div>
       ${chips.length || warns.length ? `<div class="fund__chips">${chips.join('')}${warns.join('')}</div>` : ''}
       ${job.profession ? `<div class="fund__line${d.professionMismatch ? ' fund__line--warn' : ''}">Beruf laut BA: ${escHtml(job.profession)}</div>` : ''}
       ${!job.fromBA && job.description ? `<div class="fund__line">${escHtml(job.description)}</div>` : ''}
       ${excludedMark(job)}
-      ${age ? `<div class="fund__meta job-card__age">${escHtml(age)}</div>` : ''}
+      ${resultFoot(job)}
     </article>`;
+}
+
+// ---------- Treffer der manuellen Suche merken/verschieben (landen in „Funde“) ----------
+const resultJobs = new Map();   // Referenznummer -> Treffer (für das Auffrischen einzelner Karten)
+const resultRef = job => (job.fromBA && /^ba-/.test(job.id) ? job.id.slice(3) : null);
+const MANUAL_MOVES = ['vielleicht', 'erledigt', 'papierkorb'];
+function resultFoot(job) {
+  const ref = resultRef(job);
+  const f = ref && account ? funde.find(x => x.refnr === ref) : null;
+  const meta = [ageText(job.publishedAt), f ? `In Funde: ${FUNDE_LABEL[f.status] || f.status}` : ''].filter(Boolean).map(escHtml).join(' · ');
+  const moves = ref && account
+    ? (f ? FUNDE_TABS.filter(t => t !== f.status) : MANUAL_MOVES).map(t => {
+        const label = f ? moveLabel(t, f.status) : `Merken: ${FUNDE_LABEL[t]}`;
+        return `<button class="move-btn" type="button" data-mmove="${t}" aria-label="${escHtml(label)}" title="${escHtml(label)}">${MOVE_ICON[t]}</button>`;
+      }).join('')
+    : '';
+  if (!meta && !moves) return '';
+  return `<div class="fund__foot"><span class="fund__meta">${meta}</span><span class="fund__moves">${moves}</span></div>`;
+}
+function refreshResultFoots() {
+  document.querySelectorAll('#job-cards .job-card[data-ref]').forEach(card => {
+    const job = resultJobs.get(card.dataset.ref);
+    if (!job) return;
+    const old = card.querySelector(':scope > .fund__foot');
+    const html = resultFoot(job);
+    if (old) old.outerHTML = html || ''; else if (html) card.insertAdjacentHTML('beforeend', html);
+  });
 }
 
 /* ======================================================
@@ -1673,6 +1705,7 @@ function renderAccount() {
   $id('funde-card').hidden = !on;
   if (on) $id('account-name').textContent = account.name;
   else { $id('save-panel').hidden = true; setEditing(null); }
+  refreshResultFoots();
 }
 
 function currentSearchInput() {
@@ -1900,6 +1933,10 @@ function fundCard(f) {
     `<span class="chip${f.pay ? ' chip--pay' : ''}">💶 ${f.pay ? esc(f.pay) : 'kein Lohn angegeben'}</span>`,
     ...[f.contract, f.workTime, f.start].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`),
   ];
+  if (f.pay === undefined) chips.length = 0;   // alte Funde ohne Zusatzinfos
+  if (f.temp) chips.push('<span class="chip chip--warn">Zeitarbeit (laut BA)</span>');
+  if (f.agency) chips.push('<span class="chip chip--warn">Private Vermittlung (laut BA)</span>');
+  chips.push(descButton(f.refnr));
   const hl = (f.highlights || []).length
     ? esc(f.highlights.map(h => HL_TEXT[h] || h).join(' · ')) + ((f.wishHits || []).length ? ` (${esc(f.wishHits.join(', '))})` : '') : '';
   const meta = [hl, esc(ageText(f.publishedAt)), 'Suche: ' + esc((f.searchNames || []).join(', '))].filter(Boolean).join(' · ');
@@ -1907,7 +1944,7 @@ function fundCard(f) {
       <div class="fund${f.hl ? ' hl' : ''}" data-ref="${esc(f.refnr)}">
         <a class="fund__title" href="${esc(safeLink(f.link))}" target="_blank" rel="noopener noreferrer">${f.hl ? '⭐ ' : ''}${esc(f.title)}</a>
         <div class="fund__line">${esc(f.company)} · ${esc(f.location)}${typeof f.distanceKm === 'number' ? ` · ${esc(f.distanceKm)} km` : ''}</div>
-        ${f.pay !== undefined ? `<div class="fund__chips">${chips.join('')}</div>` : ''}
+        <div class="fund__chips">${chips.join('')}</div>
         ${f.profession ? `<div class="fund__line${f.professionMismatch ? ' fund__line--warn' : ''}">Beruf laut BA: ${esc(f.profession)}</div>` : ''}
         ${f.status === 'papierkorb' && f.trashedAt ? `<div class="fund__line">Wird am ${esc(new Date((f.trashedAt + 30 * 86400) * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }))} gelöscht.</div>` : ''}
         <div class="fund__foot">
@@ -1938,7 +1975,17 @@ window.addEventListener('scroll', () => { lastScrollAt = Date.now(); }, { passiv
 async function moveFund(ref, to) {
   const { fund } = await apiCall(`/api/funde?ref=${encodeURIComponent(ref)}`, { method: 'PUT', body: { status: to } });
   funde = funde.map(f => (f.refnr === ref ? fund : f));
-  $id('funde-msg').textContent = ''; renderFunde();
+  $id('funde-msg').textContent = ''; renderFunde(); refreshResultFoots();
+}
+async function saveManual(ref, to, km) {
+  const { fund } = await apiCall(`/api/funde?ref=${encodeURIComponent(ref)}`, { method: 'POST', body: { status: to, distanceKm: km } });
+  funde = funde.some(f => f.refnr === ref) ? funde.map(f => (f.refnr === ref ? fund : f)) : [fund, ...funde];
+  renderFunde(); refreshResultFoots();
+}
+async function forgetManual(ref) {   // „Rückgängig“ direkt nach dem ersten Merken
+  await apiCall(`/api/funde?ref=${encodeURIComponent(ref)}`, { method: 'DELETE' });
+  funde = funde.filter(f => f.refnr !== ref);
+  renderFunde(); refreshResultFoots();
 }
 // „Rückgängig“ statt Rückfrage: 6 Sekunden lang
 let undoTimer = null;
@@ -1950,7 +1997,7 @@ function showUndo(ref, from, to) {
   undoTimer = setTimeout(() => { bar.hidden = true; }, 6000);
   $id('btn-undo').onclick = async () => {
     clearTimeout(undoTimer); bar.hidden = true;
-    try { await moveFund(ref, from); } catch (err) { $id('funde-msg').textContent = err.message; $id('funde-msg').className = 'form-msg error'; }
+    try { if (from) await moveFund(ref, from); else await forgetManual(ref); } catch (err) { $id('funde-msg').textContent = err.message; $id('funde-msg').className = 'form-msg error'; }
   };
 }
 $id('funde-panel').addEventListener('click', async e => {
@@ -1966,6 +2013,58 @@ $id('funde-panel').addEventListener('click', async e => {
   } catch (err) {
     $id('funde-msg').textContent = err.message; $id('funde-msg').className = 'form-msg error'; b.disabled = false;
   }
+});
+// Treffer der manuellen Suche: Knöpfe 🤔 ✓ 🗑 legen die Stelle in „Funde“ (gleicher Scroll-Schutz, Rückgängig)
+$id('job-cards').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-mmove]');
+  if (!b) return;
+  if (Date.now() - lastScrollAt < SCROLL_GUARD_MS) return;
+  const card = b.closest('.job-card'), ref = card.dataset.ref;
+  const from = (funde.find(f => f.refnr === ref) || {}).status;   // undefined = noch nicht gemerkt
+  b.disabled = true;
+  try {
+    await saveManual(ref, b.dataset.mmove, Number(card.dataset.km));
+    showUndo(ref, from, b.dataset.mmove);
+  } catch (err) {
+    b.disabled = false;
+    let m = card.querySelector('.card-msg');
+    if (!m) { m = document.createElement('p'); m.className = 'form-msg error card-msg'; card.appendChild(m); }
+    m.textContent = err.message;
+  }
+});
+
+// ---------- Anzeigentext (BA-Detailabfrage): auf Antippen, bei Funden meist schon gespeichert ----------
+const detailCache = new Map();
+function loadDetail(ref) {
+  if (!detailCache.has(ref)) {
+    detailCache.set(ref, apiCall(`/api/ba-detail?ref=${encodeURIComponent(ref)}`, { auth: false })
+      .catch(err => { detailCache.delete(ref); throw err; }));
+  }
+  return detailCache.get(ref);
+}
+function descButton(ref) {
+  return `<button class="chip desc-btn" type="button" data-desc="${esc(ref)}" aria-expanded="false">📄 Anzeigentext</button>`;
+}
+function fillDesc(box, d) {
+  box.textContent = '';
+  const flags = document.createElement('p');
+  const list = [d.temp && 'Zeitarbeit', d.agency && 'private Arbeitsvermittlung'].filter(Boolean);
+  flags.className = 'desc__flags' + (list.length ? ' desc__flags--warn' : '');
+  flags.textContent = list.length ? `Laut BA: ${list.join(' · ')}` : 'Laut BA: keine Zeitarbeit, keine private Vermittlung';
+  box.append(flags, document.createTextNode(d.description || 'Die BA liefert zu dieser Stelle keinen Anzeigentext.'));
+}
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-desc]');
+  if (!btn) return;
+  const ref = btn.dataset.desc, row = btn.closest('.fund__chips');
+  let box = row.nextElementSibling && row.nextElementSibling.classList.contains('desc') ? row.nextElementSibling : null;
+  if (box && !box.hidden) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+  if (!box) { box = document.createElement('div'); box.className = 'desc'; row.after(box); }
+  box.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  const stored = funde.find(f => f.refnr === ref && f.description);
+  if (stored) return fillDesc(box, stored);
+  box.textContent = 'Lädt …';
+  try { fillDesc(box, await loadDetail(ref)); } catch (err) { box.textContent = `Anzeigentext nicht abrufbar: ${err.message}`; }
 });
 // Wischen: waagerechte Bewegung > 60 px und deutlich mehr waagerecht als senkrecht
 (() => {

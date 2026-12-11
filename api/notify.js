@@ -5,14 +5,15 @@
 const { getRedis, getTelegram, getEnv } = require('./_lib/deps');
 const { accounts, bearer, baseUrl, safeEqual } = require('./_lib/accounts');
 const { searchStore } = require('./_lib/searches');
-const { fetchAllForSearch } = require('./_lib/ba');
+const { fetchAllForSearch, fetchDetail } = require('./_lib/ba');
 const { runForUser } = require('./_lib/notifier');
 
 const USER_COOLDOWN = 60;     // Sekunden zwischen zwei Läufen aus der App
 const LOCK_TTL = 290;         // ein Zeitplan-Lauf gleichzeitig (Funktion läuft max. 300 s)
 
-let fetchBAOverride = null;
-function setFetchBAForTests(f) { fetchBAOverride = f; }
+let fetchBAOverride = null, fetchDetailOverride = null;
+// Tests: BA-Suche ersetzen; Detailabfrage nur, wenn ausdrücklich mitgegeben (sonst kein Netzzugriff)
+function setFetchBAForTests(f, detail = null) { fetchBAOverride = f; fetchDetailOverride = detail; }
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -21,6 +22,7 @@ module.exports = async function handler(req, res) {
   const dry = req.query && (req.query.dry === '1' || req.query.dry === 'true');
   const token = bearer(req);
   const fetchBA = fetchBAOverride || (s => fetchAllForSearch(s));
+  const fetchDet = fetchBAOverride ? fetchDetailOverride : (ref => fetchDetail(ref));
   const appUrl = (env.APP_URL || baseUrl(req)).replace(/\/+$/, '');
 
   try {
@@ -41,7 +43,7 @@ module.exports = async function handler(req, res) {
         try {
           const user = await acc.getUser(uid);
           if (!user) continue;
-          const r = await runForUser({ redis, telegram, fetchBA, user, searches: await store.list(uid), dry, appUrl });
+          const r = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, user, searches: await store.list(uid), dry, appUrl });
           results.push({ uid, found: r.found, highlights: r.highlights, sent: r.sent, errors: r.errors, searches: r.searches });
         } catch (e) {
           console.error('Lauf-Fehler', uid, e && e.message);
@@ -59,7 +61,7 @@ module.exports = async function handler(req, res) {
       return res.status(429).json({ error: 'Bitte eine Minute warten, dann erneut prüfen.' });
     }
     const telegram = dry ? null : getTelegram();
-    const report = await runForUser({ redis, telegram, fetchBA, user, searches: await store.list(user.uid), dry, appUrl });
+    const report = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, user, searches: await store.list(user.uid), dry, appUrl });
     return res.status(200).json(report);
   } catch (err) {
     console.error('Benachrichtigung-Fehler:', err && err.message);

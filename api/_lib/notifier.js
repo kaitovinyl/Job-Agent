@@ -8,12 +8,14 @@
 //   fundidx:<uid>      Sorted Set (Fundzeit -> referenznummer), zum Aufräumen nach 60 Tagen
 const { mapBAJobToLocalFormat, filterJobs, fundDetails, professionMismatch } = require('../../filters.js');   // dieselbe Datei wie in der App
 const { escapeHtml } = require('./telegram');
-const { DAYS } = require('./ba');
+const { DAYS, detailInfo } = require('./ba');
 
 const DAY = 24 * 3600;
 const SEEN_TTL = 30 * DAY;
 const FUND_TTL = 60 * DAY;
 const MAX_IN_MESSAGE = 10;
+const MAX_DETAILS = 40;          // Anzeigentexte je Lauf und Person (je 1 BA-Anfrage); Rest lädt die App auf Antippen
+const DETAIL_PARALLEL = 4;
 const HIGHLIGHT_MIN = 2;          // mindestens 2 von 3 Kriterien (Test, ggf. nachjustieren)
 const TZ = 'Europe/Berlin';
 
@@ -84,7 +86,7 @@ function baselineMessage(search, count, changed) {
 }
 
 // Ein Lauf für eine Person. dry=true: nichts speichern, nichts senden, nur Bericht.
-async function runForUser({ redis, telegram, fetchBA, user, searches, now = new Date(), dry = false, appUrl = '', sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, user, searches, now = new Date(), dry = false, appUrl = '', sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   const nowSec = Math.floor(now.getTime() / 1000);
   const today = berlinDate(now);
   const report = { uid: user.uid, dry, searches: [], messages: [], errors: [] };
@@ -169,6 +171,20 @@ async function runForUser({ redis, telegram, fetchBA, user, searches, now = new 
   report.highlights = funde.filter(f => f.hl).length;
   if (dry) return report;
 
+  // Anzeigentext + amtliche Kennzeichen (Zeitarbeit, private Vermittlung) holen. Fehler sind kein Abbruchgrund:
+  // dann fehlt nur der Text, die App lädt ihn auf Antippen nach.
+  if (fetchDetail && funde.length) {
+    const todo = funde.slice(0, MAX_DETAILS);
+    let next = 0, failed = 0;
+    await Promise.all(Array.from({ length: Math.min(DETAIL_PARALLEL, todo.length) }, async () => {
+      while (next < todo.length) {
+        const f = todo[next++];
+        try { Object.assign(f, detailInfo(await fetchDetail(f.refnr))); } catch { failed++; }
+      }
+    }));
+    report.details = { loaded: todo.length - failed, failed, skipped: funde.length - todo.length };
+  }
+
   // Erst speichern, dann senden: bricht der Lauf ab, wird nichts doppelt gemeldet
   const cmds = [];
   if (funde.length) {
@@ -190,4 +206,4 @@ async function runForUser({ redis, telegram, fetchBA, user, searches, now = new 
   return report;
 }
 
-module.exports = { fundDetails, professionMismatch, runForUser, buildMessage, highlightsFor, wishMatches, matchSearch, stateFor, berlinDate, HIGHLIGHT_MIN, MAX_IN_MESSAGE, SEEN_TTL, FUND_TTL };
+module.exports = { MAX_DETAILS, fundDetails, professionMismatch, runForUser, buildMessage, highlightsFor, wishMatches, matchSearch, stateFor, berlinDate, HIGHLIGHT_MIN, MAX_IN_MESSAGE, SEEN_TTL, FUND_TTL };

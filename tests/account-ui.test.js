@@ -85,9 +85,22 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
     if (call.method === 'GET') return json(route, 200, { funde: s.funde });
     if (s.fundeFail) return json(route, 503, { error: 'Funde derzeit nicht abrufbar.' });
     const f = s.funde.find(x => x.refnr === call.ref);
+    if (call.method === 'DELETE') { s.funde = s.funde.filter(x => x !== f); return json(route, 200, { deleted: call.ref }); }
+    if (call.method === 'POST' && !f) {   // wie der Server: Stelle neu anlegen (Daten kämen von der BA)
+      const n = { refnr: call.ref, title: 'Gemerkt ' + call.ref, company: 'Firma', location: 'Ort', distanceKm: call.body.distanceKm, link: 'https://www.arbeitsagentur.de/jobsuche/jobdetail/' + call.ref,
+        searchNames: ['Manuelle Suche'], highlights: [], wishHits: [], hl: false, manual: true, foundAt: Math.floor(Date.now() / 1000), day: '2026-12-11', status: call.body.status };
+      s.funde.push(n); return json(route, 200, { fund: { ...n } });
+    }
     if (!f) return json(route, 404, { error: 'Fund nicht gefunden.' });
     f.status = call.body.status; if (f.status === 'papierkorb') f.trashedAt = Math.floor(Date.now() / 1000); else delete f.trashedAt;
     return json(route, 200, { fund: { ...f } });
+  });
+  s.detailReqs = [];
+  await page.route('**/api/ba-detail*', route => {
+    const req = route.request();
+    s.detailReqs.push({ ref: new URL(req.url()).searchParams.get('ref'), auth: req.headers().authorization || null });
+    if (s.detailFail) return json(route, 502, { error: 'BA antwortet mit 500' });
+    json(route, 200, { ref: 'x', description: 'Ihre Aufgaben:\n<b>Wartung</b> von Anlagen', temp: true, agency: false });
   });
   s.notifyReply = { status: 200, body: { dry: true, searches: [], messages: [], errors: [] } };
   await page.route('**/api/notify*', route => {
@@ -531,7 +544,8 @@ test('[simuliert] Fundkarte: Lohn, Vertrag, Arbeitszeit, Eintritt, Beruf laut BA
   const c2 = await s.page.innerText('.fund[data-ref="D-2"]');
   assert.match(c2, /💶 kein Lohn angegeben/); assert.match(c2, /seit heute online/);
   assert.equal(await s.page.locator('.fund[data-ref="D-2"] .fund__line--warn').count(), 0);
-  assert.equal(await s.page.locator('.fund[data-ref="D-3"] .fund__chips').count(), 0, 'alter Fund: keine leeren Chips');
+  // alter Fund: keine Info-Chips (keine leeren/falschen Angaben), nur der Knopf „Anzeigentext“
+  assert.deepEqual(await s.page.$$eval('.fund[data-ref="D-3"] .fund__chips > *', els => els.map(e => e.textContent.trim())), ['📄 Anzeigentext']);
   const icons = await s.page.$$eval('.fund[data-ref="D-1"] .move-btn', bs => bs.map(b => [b.textContent, b.getAttribute('aria-label')]));
   assert.deepEqual(icons, [['🤔', 'Vielleicht'], ['✓', 'Erledigt'], ['🗑', 'Papierkorb']]);
 });
@@ -560,4 +574,90 @@ test('[simuliert] Fundkarte: nach dem Verschieben „Rückgängig“ (6 s) – s
   assert.equal(await s.visible('#undo-bar'), false);
   await tapMove(s, '.fund[data-ref="N-2"] [data-move="erledigt"]'); await s.page.waitForTimeout(6300);
   assert.equal(await s.visible('#undo-bar'), false, 'verschwindet nach 6 s');
+});
+
+const resultCard = ref => `#job-cards .job-card[data-ref="${ref}"]`;
+async function manualSearch(s) {
+  await s.page.fill('#q', 'Mechaniker'); await s.page.fill('#loc', 'München'); await s.page.click('#btn-search');
+  await s.page.waitForSelector('#job-cards .job-card[data-ref]');
+}
+test('[simuliert] Treffer merken: 🤔 legt die Stelle in „Funde“ (Vielleicht), Karte zeigt Status; Rückgängig löscht wieder', { skip }, async t => {
+  const s = await session(t, { funde: [] });
+  await manualSearch(s);
+  const ref = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
+  const card = resultCard(ref);
+  assert.equal(await s.page.locator(`${card} button[data-mmove]`).count(), 3, '🤔 ✓ 🗑');
+  await tapMove(s, `${card} button[data-mmove="vielleicht"]`);
+  await s.page.waitForTimeout(300);
+  const post = s.calls.find(c => c.path === 'funde' && c.method === 'POST');
+  assert.equal(post.ref, ref); assert.equal(post.body.status, 'vielleicht'); assert.equal(typeof post.body.distanceKm, 'number');
+  assert.match(await s.page.innerText(card), /In Funde: Vielleicht/);
+  assert.equal(await s.page.locator(`${card} button[data-mmove="vielleicht"]`).count(), 0);
+  assert.equal(await s.page.locator(`${card} button[data-mmove="neu"]`).count(), 1, '↩ zurück zu Neu');
+  await s.page.click('#funde-card summary').catch(() => {});
+  if (!(await s.page.evaluate(() => document.getElementById('funde-card').open))) await s.page.click('#funde-card summary');
+  await s.page.click('#funde-tabs [data-tab="vielleicht"]');
+  assert.equal(await s.page.locator(`#funde-panel .fund[data-ref="${ref}"]`).count(), 1, 'in Funde/Vielleicht');
+  assert.match(await s.page.innerText('#undo-text'), /Vielleicht/);
+  await s.page.click('#btn-undo'); await s.page.waitForTimeout(300);
+  assert.ok(s.calls.some(c => c.method === 'DELETE' && c.ref === ref));
+  assert.doesNotMatch(await s.page.innerText(card), /In Funde/);
+  assert.equal(await s.page.locator(`${card} button[data-mmove]`).count(), 3);
+  assert.equal(s.funde.length, 0);
+});
+
+test('[simuliert] Treffer schon in Funde: Status sichtbar, Verschieben ändert nur den Status, Rückgängig löscht nicht; abgemeldet keine Knöpfe', { skip }, async t => {
+  const out = await session(t, { loggedIn: false });
+  await manualSearch(out);
+  assert.equal(await out.page.locator('#job-cards button[data-mmove]').count(), 0, 'abgemeldet');
+  assert.ok(await out.page.locator('#job-cards button[data-desc]').count() > 0, 'Anzeigentext auch abgemeldet');
+  const ref = await out.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');   // sichtbarer Treffer
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: ref, status: 'erledigt' }] });
+  await manualSearch(s);
+  assert.match(await s.page.innerText(resultCard(ref)), /In Funde: Erledigt/);
+  await tapMove(s, `${resultCard(ref)} button[data-mmove="papierkorb"]`);
+  await s.page.waitForTimeout(300);
+  assert.match(await s.page.innerText(resultCard(ref)), /In Funde: Papierkorb/);
+  assert.equal(s.funde[0].status, 'papierkorb');
+  await s.page.click('#btn-undo'); await s.page.waitForTimeout(300);
+  assert.equal(s.funde.length, 1, 'Rückgängig löscht vorhandene Funde nicht');
+  assert.match(await s.page.innerText(resultCard(ref)), /In Funde: Erledigt/);
+});
+
+test('[simuliert] Anzeigentext: auf Antippen geladen (einmal), nur als Text, Zeitarbeit laut BA; gespeicherter Text ohne Abruf', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'G-1', description: 'Gespeicherter Text', temp: false, agency: true }] });
+  assert.match(await s.page.innerText('.fund[data-ref="G-1"]'), /Private Vermittlung \(laut BA\)/);
+  await s.page.click('.fund[data-ref="G-1"] button[data-desc]');
+  assert.match(await s.page.innerText('.fund[data-ref="G-1"] .desc'), /Laut BA: private Arbeitsvermittlung\s+Gespeicherter Text/);
+  assert.equal(s.detailReqs.length, 0);
+  await manualSearch(s);
+  const first = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
+  const c1 = resultCard(first);
+  await s.page.click(`${c1} button[data-desc]`); await s.page.waitForTimeout(300);
+  const txt = await s.page.innerText(`${c1} .desc`);
+  assert.match(txt, /Laut BA: Zeitarbeit/); assert.match(txt, /<b>Wartung<\/b> von Anlagen/);
+  assert.equal(await s.page.locator(`${c1} .desc b`).count(), 0, 'kein HTML');
+  await s.page.click(`${c1} button[data-desc]`);
+  assert.equal(await s.page.isVisible(`${c1} .desc`), false);
+  await s.page.click(`${c1} button[data-desc]`);
+  assert.equal(s.detailReqs.length, 1); assert.equal(s.detailReqs[0].auth, null, 'ohne Anmeldedaten');
+  s.detailFail = true;
+  const refs = await s.page.$$eval('#job-cards .job-card[data-ref]', cs => cs.map(c => c.dataset.ref));
+  const c2 = resultCard(refs[1]);
+  await s.page.click(`${c2} button[data-desc]`); await s.page.waitForTimeout(300);
+  assert.match(await s.page.innerText(`${c2} .desc`), /Anzeigentext nicht abrufbar: BA antwortet mit 500/);
+});
+
+test('[simuliert] Trefferkarte: Tippen direkt nach dem Scrollen zählt nicht; danach schon', { skip }, async t => {
+  const s = await session(t, { funde: [] });
+  await manualSearch(s);
+  const ref = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
+  const sel = `${resultCard(ref)} [data-mmove="erledigt"]`;
+  await s.page.locator(sel).scrollIntoViewIfNeeded(); await s.page.waitForTimeout(450);
+  await s.page.evaluate(() => { window.scrollBy(0, 1); window.dispatchEvent(new Event('scroll')); });
+  await s.page.click(sel, { force: true }); await s.page.waitForTimeout(200);
+  assert.equal(s.calls.some(c => c.path === 'funde' && c.method === 'POST'), false, 'beim Scrollen ignoriert');
+  await s.page.waitForTimeout(450);
+  await s.page.click(sel); await s.page.waitForTimeout(300);
+  assert.ok(s.calls.some(c => c.path === 'funde' && c.method === 'POST' && c.ref === ref));
 });

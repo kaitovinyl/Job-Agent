@@ -2,8 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fakeRedis } = require('./fake-redis');
-const { runForUser, buildMessage, highlightsFor, wishMatches, SEEN_TTL, FUND_TTL } = require('../api/_lib/notifier');
-const { fetchAllForSearch } = require('../api/_lib/ba');
+const { MAX_DETAILS, runForUser, buildMessage, highlightsFor, wishMatches, SEEN_TTL, FUND_TTL } = require('../api/_lib/notifier');
+const { fetchAllForSearch, fetchDetail, detailInfo, MAX_DESCRIPTION } = require('../api/_lib/ba');
 const { FILTER_DEFAULTS } = require('../api/_lib/searches');
 
 const DAY = 24 * 3600 * 1000;
@@ -28,7 +28,7 @@ function world() {
   const telegram = { fail: null, async send(chatId, text) { if (this.fail) throw this.fail; sent.push({ chatId: String(chatId), text }); } };
   const ba = { jobs: {}, fail: {} };   // je Such-ID
   const fetchBA = async s => { if (ba.fail[s.id]) throw new Error('BA antwortet mit 502'); const jobs = ba.jobs[s.id] || []; return { jobs, total: jobs.length, capped: false }; };
-  const run = (searches, o = {}) => runForUser({ redis, telegram, fetchBA, user: USER, searches, now: o.now || T0, dry: !!o.dry, appUrl: 'https://app.example', sleep: async () => {} });
+  const run = (searches, o = {}) => runForUser({ redis, telegram, fetchBA, fetchDetail: o.fetchDetail || null, user: USER, searches, now: o.now || T0, dry: !!o.dry, appUrl: 'https://app.example', sleep: async () => {} });
   const funde = () => Object.fromEntries((redis.data.get(`funde:${USER.uid}`)?.v || new Map()));
   return { redis, sent, telegram, ba, run, funde };
 }
@@ -318,4 +318,57 @@ test('[simuliert] Neue Funde werden mit Zusatzinfos gespeichert; Telegram-Zeile 
   assert.equal(f.pay, '22–26 €/Std.'); assert.equal(f.contract, 'unbefristet'); assert.equal(f.workTime, 'Vollzeit');
   assert.equal(f.profession, 'Elektroniker/in'); assert.equal(f.professionMismatch, true);
   assert.match(w.sent.at(-1).text, /💶 22–26 €\/Std\./);
+});
+
+
+test('[simuliert] Neue Funde bekommen Anzeigentext + amtliche Kennzeichen; Fehler einzelner Abrufe stören nicht', async () => {
+  const w = world(); const s = search();
+  const a = job(), b = job(), c = job();
+  w.ba.jobs[s.id] = [a];
+  await w.run([s]);
+  w.ba.jobs[s.id] = [a, b, c];
+  const asked = [];
+  const fetchDetail = async ref => {
+    asked.push(ref);
+    if (ref === c.referenznummer) throw new Error('BA antwortet mit 502');
+    return { stellenangebotsBeschreibung: '  Wir suchen dich.\nZeitarbeit bei Kunden.  ', istArbeitnehmerUeberlassung: true, istPrivateArbeitsvermittlung: false };
+  };
+  const r = await w.run([s], { now: new Date(T0.getTime() + 12 * 3600e3), fetchDetail });
+  assert.deepEqual(asked.sort(), [b.referenznummer, c.referenznummer].sort(), 'nur neue Stellen abgefragt');
+  assert.deepEqual(r.details, { loaded: 1, failed: 1, skipped: 0 });
+  assert.equal(w.sent.length, 2, 'Meldung kommt trotz Fehler');
+  const fb = JSON.parse(w.funde()[b.referenznummer]), fc = JSON.parse(w.funde()[c.referenznummer]);
+  assert.equal(fb.description, 'Wir suchen dich.\nZeitarbeit bei Kunden.');
+  assert.equal(fb.temp, true); assert.equal(fb.agency, false);
+  assert.equal(fc.description, undefined, 'ohne Text gespeichert, App lädt nach');
+});
+
+test('[simuliert] Anzeigentexte: höchstens MAX_DETAILS je Lauf, Probelauf fragt nichts ab', async () => {
+  const w = world(); const s = search();
+  w.ba.jobs[s.id] = [job()];
+  await w.run([s]);
+  w.ba.jobs[s.id] = Array.from({ length: MAX_DETAILS + 5 }, () => job());
+  let n = 0;
+  const fetchDetail = async () => { n++; return { stellenangebotsBeschreibung: 'x' }; };
+  await w.run([s], { now: new Date(T0.getTime() + 3600e3), dry: true, fetchDetail });
+  assert.equal(n, 0, 'Probelauf');
+  const r = await w.run([s], { now: new Date(T0.getTime() + 7200e3), fetchDetail });
+  assert.equal(n, MAX_DETAILS);
+  assert.deepEqual(r.details, { loaded: MAX_DETAILS, failed: 0, skipped: 5 });
+});
+
+test('[simuliert] BA-Detailabfrage: v4 mit base64-Referenz, Fehler sauber, Text gekürzt, nur echte true-Werte', async () => {
+  let url;
+  const ok = body => async u => { url = u; return { ok: true, status: 200, json: async () => body }; };
+  const d = await fetchDetail('13181-WIR-21902.3-S', { fetchImpl: ok({ stellenangebotsBeschreibung: 'Text' }) });
+  assert.equal(url, 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobdetails/' + encodeURIComponent(Buffer.from('13181-WIR-21902.3-S').toString('base64')));
+  assert.equal(d.stellenangebotsBeschreibung, 'Text');
+  await assert.rejects(fetchDetail('a b', { fetchImpl: ok({}) }), e => e.status === 400);
+  await assert.rejects(fetchDetail('R-1', { fetchImpl: async () => ({ ok: false, status: 404 }) }), e => e.status === 404);
+  await assert.rejects(fetchDetail('R-1', { fetchImpl: async () => ({ ok: false, status: 403 }) }), e => e.status === 502);
+  await assert.rejects(fetchDetail('R-1', { fetchImpl: async () => { throw new Error('netz'); } }), e => e.status === 502);
+  const long = detailInfo({ stellenangebotsBeschreibung: 'a'.repeat(MAX_DESCRIPTION + 50), istArbeitnehmerUeberlassung: 'true' });
+  assert.equal(long.description.length, MAX_DESCRIPTION + 2);
+  assert.equal(long.temp, false, 'nur echtes true zählt');
+  assert.deepEqual(detailInfo({}), { description: '', temp: false, agency: false });
 });

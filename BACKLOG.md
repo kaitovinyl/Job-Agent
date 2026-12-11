@@ -45,12 +45,12 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
   Vollzeit/Teilzeit, Eintritt ab, Beruf laut BA (weicht oft vom Titel ab), Erstveröffentlichung.
 - ✅ renderCard (manuelle Suche) entschärft BA-Texte jetzt (11.12.26).
 
-## Stellenbeschreibung über BA-Detailabfrage (geprüft 11.12.26, Entscheidung offen)
-- Live geprüft (28 Stellen): `/pc/v4/jobdetails/{base64(refnr)}` liefert immer `stellenangebotsBeschreibung`
-  (600–4200 Zeichen), ca. 1,2 s je Abruf über die Vorschau. v3/v2: 403.
-- Zusätzlich amtliche Kennzeichen `istArbeitnehmerUeberlassung` (Zeitarbeit) und `istPrivateArbeitsvermittlung`
-  statt Firmennamen-Raten.
-- Kosten: 1 Anfrage je Stelle → für Funde (nur neue Stellen) gut machbar, für die manuelle Suche nur auf Antippen.
-- Risiko Ausschlusswörter im Fließtext: deutlich mehr Fehltreffer (z. B. „keine Zeitarbeit“ weiter weg vom Wort).
-- Prüf-Funktion `api/ba-detail.js` liegt vorläufig in der Vorschau; nach Entscheidung entfernen oder ausbauen.
+## ✅ Anzeigentext + Merken aus der manuellen Suche – erledigt 11.12.26
+- BA-Detailabfrage `/pc/v4/jobdetails/{base64(refnr)}` liefert den Anzeigentext (live geprüft, 28/28 Stellen, ca. 1,2 s je Abruf)
+  und amtliche Kennzeichen `istArbeitnehmerUeberlassung` (Zeitarbeit) / `istPrivateArbeitsvermittlung`. v3/v2: 403.
+- Funde: Text + Kennzeichen holt der Benachrichtigungsdienst gleich mit (höchstens 40 je Lauf, Rest auf Antippen).
+- Manuelle Suche: „📄 Anzeigentext“ lädt auf Antippen (`/api/ba-detail`). Ausschlusswörter prüfen den Text bewusst NICHT
+  (Verneinungen im Fließtext → Fehltreffer).
+- Trefferkarten haben 🤔 ✓ 🗑 (angemeldet): Stelle landet in „Funde“ (Suche: „Manuelle Suche“), Daten holt der Server selbst
+  bei der BA. Die automatische Suche meldet gemerkte Stellen nicht erneut und lässt ihren Status unverändert.
 - ✅ Nebenbefund behoben: Referenznummern können Punkte enthalten; Verschieben solcher Funde schlug fehl.

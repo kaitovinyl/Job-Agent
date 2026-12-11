@@ -140,5 +140,21 @@ test('[live] Funde: /api/funde ohne gültige Anmeldung nie 200; falsche Methode 
   t.diagnostic(`get=${get}, put=${put}`);
   assert.ok([401, 503].includes(get), `get: ${get}`);
   assert.ok([401, 503].includes(put), `put: ${put}`);
-  assert.equal(await st('/api/funde', { method: 'DELETE' }), 405);
+  assert.equal(await st('/api/funde', { method: 'PATCH' }), 405);
+  for (const method of ['POST', 'DELETE']) {
+    const c = await st('/api/funde?ref=X-1', { method, headers: { authorization: 'Bearer ' + 'a'.repeat(64), 'content-type': 'application/json' }, body: '{"status":"vielleicht"}' });
+    assert.ok([401, 503].includes(c), `${method}: ${c}`);
+  }
+});
+
+test('[live] Anzeigentext: /api/ba-detail liefert Text + Kennzeichen zu einer echten Stelle; ungültige Nummer 400', async t => {
+  const skip = await guard(); if (skip) return t.skip(skip);
+  const ref = data.ohne.json.ergebnisliste[0].referenznummer;
+  const r = await fetch(`${BASE}/api/ba-detail?ref=${encodeURIComponent(ref)}`);
+  const j = await r.json();
+  t.diagnostic(`ref=${ref}, status=${r.status}, Textlänge=${j.description && j.description.length}, temp=${j.temp}, agency=${j.agency}`);
+  assert.equal(r.status, 200);
+  assert.ok(typeof j.description === 'string' && j.description.length > 50, 'Anzeigentext fehlt');
+  assert.equal(typeof j.temp, 'boolean'); assert.equal(typeof j.agency, 'boolean');
+  assert.equal((await fetch(`${BASE}/api/ba-detail?ref=${encodeURIComponent('<x>')}`)).status, 400);
 });

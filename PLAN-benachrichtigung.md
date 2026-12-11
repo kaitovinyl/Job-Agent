@@ -58,6 +58,12 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
    Offen: Ende-zu-Ende-Test mit Test-Bot (Upstash ist verbunden). Test-Bot: @Jobagent_testbot; TELEGRAM_BOT_TOKEN + TELEGRAM_WEBHOOK_SECRET, ADMIN_TELEGRAM_ID in Vercel (nur Preview) gesetzt; Webhook live verbunden. Ende-zu-Ende vom Nutzer bestätigt: Admin, /login, Suche gespeichert.
 3. ✅ App-Bereich „Automatische Suchen" (Übergabeknopf, Bearbeiten lädt in die normale Maske) + `api/searches.js`. Max. 3 Suchen, Wunschwörter max. 10.
 4. Abrufdienst (alle Seiten, filtern, Merkliste, Telegram), erst Probelauf ohne Versand.
+   4a ✅ (simuliert + Endpunkt live): `api/notify.js`, `api/_lib/notifier.js`, `api/_lib/ba.js`; App-Knöpfe „Probelauf“ / „Jetzt prüfen & senden“.
+      - BA-Abruf mit `veroeffentlichtseit=28` (live geprüft 11.12.: nur 0/1/7/14/28 wirken, andere Werte ignoriert die BA stillschweigend).
+      - Keine Nachricht, wenn nichts neu ist. Stelle in mehreren Suchen: bei der ersten Suche gemeldet, mit „auch in: …“.
+      - BA-Fehler: Suche übersprungen, Merkliste unverändert. Erst speichern, dann senden (keine Doppelmeldungen).
+      - Zeitplan (vercel.json crons) und `CRON_SECRET` kommen erst mit Schritt 5.
+   4b offen: Funde-Ansicht (Tabs Neu/Vielleicht/Erledigt/Papierkorb, wischen), Papierkorb 30 Tage.
 5. Nach ausdrücklicher Freigabe: `main`, Zeitplan aktivieren, am nächsten Tag prüfen.
 
 ## Einstellungen, die der Nutzer selbst in Vercel einträgt (nie in Chat, Code oder GitHub)

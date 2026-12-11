@@ -33,3 +33,8 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 - Nur ganze Wörter in Titel/Beruf/Firma (BA liefert keinen Anzeigentext); `Wort*` für Wortanfänge.
 - Verneinungsschutz: „kein/keine/ohne/nicht“ direkt davor → nicht ausschließen (z. B. „– keine Zeitarbeit“).
 - Nichts verschwindet unbemerkt: „N durch Ausschlusswörter ausgeblendet (anzeigen)“. Max. 10 Wörter.
+
+## ⏰ Erinnerung: Test „neue Stellen melden“ (Nutzer, ab 11.12.26)
+- Nach ein paar Stunden/am nächsten Tag in der App „Jetzt prüfen & senden“ tippen.
+- Erwartet: Nachricht mit neuen Stellen und Links (oder keine Nachricht, wenn nichts neu ist; Bericht in der App zeigt „0 neu“).
+- Ausgangsstand „Test 1“ wurde am 11.12.26 07:36 gespeichert (43 passende Stellen).

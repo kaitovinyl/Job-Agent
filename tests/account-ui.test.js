@@ -167,7 +167,8 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   await s.page.click('label[for="c-perm"]');
   await s.page.click(TOGGLE('hideTemp'));
   await s.page.click(TOGGLE('partTime'));
-  await s.page.waitForTimeout(300);
+  await s.page.fill('#exclude-words', ' Vertrieb, Lager* ,,');
+  await s.page.waitForTimeout(400);
   await s.page.click('#btn-save-auto');
   assert.equal(await s.visible('#save-panel'), true);
   await s.page.fill('#sv-name', 'Elektro Ulm'); await s.page.fill('#sv-wish', 'SPS, KNX');
@@ -176,11 +177,11 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   assert.deepEqual(post.body, {
     query: 'Elektroniker', location: 'Ulm', radius: 10, name: 'Elektro Ulm', wishWords: 'SPS, KNX',
     filters: { contract: 'permanent', fullTime: true, partTime: false, showShift: false, hideTemp: true,
-      hideRecruiter: false, hideTraining: false, strictQuery: false },
+      hideRecruiter: false, hideTraining: false, strictQuery: false, excludeWords: ['Vertrieb', 'Lager*'] },
   });
   assert.equal(await s.visible('#save-panel'), false);
   const list = await s.page.innerText('#auto-list');
-  assert.match(list, /Elektro Ulm/); assert.match(list, /nur unbefristet/); assert.match(list, /nur Vollzeit/); assert.match(list, /SPS, KNX/);
+  assert.match(list, /Elektro Ulm/); assert.match(list, /nur unbefristet/); assert.match(list, /nur Vollzeit/); assert.match(list, /SPS, KNX/); assert.match(list, /ohne Wörter: Vertrieb, Lager\*/);
   assert.match(await s.page.innerText('#auto-sub'), /1 von 3/);
 });
 
@@ -495,4 +496,12 @@ test('[simuliert] Tippen: kein rechteckiges Aufblinken (tap-highlight transparen
   assert.equal(c, 'rgba(0, 0, 0, 0)');
   const rule = await s.page.evaluate(() => [...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules]; } catch { return []; } }).some(r => /button:active/.test(r.selectorText || '') && /brightness/.test(r.style.filter)));
   assert.ok(rule, 'Aufhell-Regel für :active fehlt');
+});
+
+test('[simuliert] Bearbeiten lädt auch die Ausschlusswörter ins Feld; Liste zeigt sie an', { skip }, async t => {
+  const s = await session(t, { searches: [sample({ filters: { ...sample().filters, excludeWords: ['Vertrieb', 'Lager*'] } })] });
+  await s.openAuto();
+  assert.match(await s.page.innerText('#auto-list'), /ohne Wörter: Vertrieb, Lager\*/);
+  await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(300);
+  assert.equal(await s.page.inputValue('#exclude-words'), 'Vertrieb, Lager*');
 });

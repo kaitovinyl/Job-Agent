@@ -39,7 +39,7 @@ test('[simuliert] Suchen: anlegen, auflisten, Standardwerte und Wunschwörter we
   const s = r.body.search;
   assert.match(s.id, /^[0-9a-f]{16}$/);
   assert.deepEqual(s.filters, { contract: 'permanent', fullTime: true, partTime: true, showShift: false,
-    hideTemp: true, hideRecruiter: false, hideTraining: true, strictQuery: false });
+    hideTemp: true, hideRecruiter: false, hideTraining: true, strictQuery: false, excludeWords: [] });
   assert.deepEqual(s.wishWords, ['SPS', 'Hydraulik']);
   assert.equal(s.active, true);
   const l = await call({ session: w.a });
@@ -119,4 +119,18 @@ test('[simuliert] Suchen: Speicher nicht erreichbar -> 503 mit Hinweis', async (
   const r = await call({ session: 'x'.repeat(43) });
   assert.equal(r.code, 503);
   assert.match(r.body.error, /Speicher/);
+});
+
+test('[simuliert] Suchen: Ausschlusswörter werden geprüft (max. 10, je ≤ 40 Zeichen, doppelt/leer entfernt) und ändern die Kriterien', async () => {
+  const w = await world();
+  const ok = await call({ method: 'POST', session: w.a, body: { ...sample(), filters: { excludeWords: ' Vertrieb, vertrieb, , Lager* ,*' } } });
+  assert.equal(ok.code, 201);
+  assert.deepEqual(ok.body.search.filters.excludeWords, ['Vertrieb', 'Lager*']);
+  assert.equal((await call({ method: 'POST', session: w.a, body: { ...sample(), filters: { excludeWords: Array.from({ length: 11 }, (_, i) => 'w' + i) } } })).code, 400);
+  assert.equal((await call({ method: 'POST', session: w.a, body: { ...sample(), filters: { excludeWords: ['x'.repeat(41)] } } })).code, 400);
+  assert.equal((await call({ method: 'POST', session: w.a, body: { ...sample(), filters: { excludeWords: [3] } } })).code, 400);
+  const before = ok.body.search.criteriaChangedAt;
+  await new Promise(r => setTimeout(r, 5));
+  const up = await call({ method: 'PUT', session: w.a, query: { id: ok.body.search.id }, body: { filters: { ...ok.body.search.filters, excludeWords: ['Vertrieb'] } } });
+  assert.notEqual(up.body.search.criteriaChangedAt, before, 'Ausschlusswörter ändern -> neuer Ausgangsstand');
 });

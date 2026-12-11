@@ -6,8 +6,9 @@ const MAX_SEARCHES = 3;
 const MAX_WISH_WORDS = 10;
 const CONTRACTS = ['egal', 'permanent', 'fixed_term'];
 const BOOL_FILTERS = ['fullTime', 'partTime', 'showShift', 'hideTemp', 'hideRecruiter', 'hideTraining', 'strictQuery'];
+const MAX_EXCLUDE_WORDS = 10;
 const FILTER_DEFAULTS = Object.freeze({ contract: 'egal', fullTime: true, partTime: true, showShift: false,
-  hideTemp: false, hideRecruiter: false, hideTraining: false, strictQuery: false });
+  hideTemp: false, hideRecruiter: false, hideTraining: false, strictQuery: false, excludeWords: Object.freeze([]) });
 // Felder, deren Änderung die Suche "neu" macht (Ausgangsstand wird beim nächsten Lauf neu erfasst)
 const CRITERIA = ['query', 'location', 'radius', 'filters'];   // Wunschwörter nicht: die ändern nur Highlights
 
@@ -22,20 +23,21 @@ const text = (v, label, max, required) => {
   return t;
 };
 
-function parseWishWords(v) {
+function parseWordList(v, { plural, singular, max }) {
   if (v === undefined || v === null || v === '') return [];
-  const list = Array.isArray(v) ? v : (typeof v === 'string' ? v.split(',') : fail('Wunschwörter: ungültiger Wert.'));
+  const list = Array.isArray(v) ? v : (typeof v === 'string' ? v.split(',') : fail(`${plural}: ungültiger Wert.`));
   const out = [];
   for (const w of list) {
-    if (typeof w !== 'string') fail('Wunschwörter: ungültiger Wert.');
+    if (typeof w !== 'string') fail(`${plural}: ungültiger Wert.`);
     const t = w.trim().replace(/\s+/g, ' ');
-    if (!t) continue;
-    if (t.length > 40) fail('Ein Wunschwort ist zu lang (höchstens 40 Zeichen).');
+    if (!t || t === '*') continue;
+    if (t.length > 40) fail(`${singular} ist zu lang (höchstens 40 Zeichen).`);
     if (!out.some(x => x.toLowerCase() === t.toLowerCase())) out.push(t);
   }
-  if (out.length > MAX_WISH_WORDS) fail(`Höchstens ${MAX_WISH_WORDS} Wunschwörter.`);
+  if (out.length > max) fail(`Höchstens ${max} ${plural}.`);
   return out;
 }
+const parseWishWords = v => parseWordList(v, { plural: 'Wunschwörter', singular: 'Ein Wunschwort', max: MAX_WISH_WORDS });
 
 function parseFilters(f) {
   if (f === undefined || f === null) f = {};
@@ -43,6 +45,7 @@ function parseFilters(f) {
   const out = { ...FILTER_DEFAULTS };
   if (f.contract !== undefined) { if (!CONTRACTS.includes(f.contract)) fail('Arbeitsvertrag: ungültiger Wert.'); out.contract = f.contract; }
   for (const k of BOOL_FILTERS) if (f[k] !== undefined) { if (typeof f[k] !== 'boolean') fail(`Filter ${k}: ungültiger Wert.`); out[k] = f[k]; }
+  out.excludeWords = parseWordList(f.excludeWords, { plural: 'Ausschlusswörter', singular: 'Ein Ausschlusswort', max: MAX_EXCLUDE_WORDS });
   if (!out.fullTime && !out.partTime) fail('Bitte mindestens Vollzeit oder Teilzeit wählen.');
   return out;
 }
@@ -101,4 +104,4 @@ function searchStore(redis) {
   return { list, create, update, remove };
 }
 
-module.exports = { searchStore, validate, ValidationError, MAX_SEARCHES, MAX_WISH_WORDS, FILTER_DEFAULTS };
+module.exports = { searchStore, validate, ValidationError, MAX_SEARCHES, MAX_WISH_WORDS, MAX_EXCLUDE_WORDS, FILTER_DEFAULTS };

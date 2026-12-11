@@ -25,6 +25,7 @@
       id: `ba-${s.referenznummer || index}`,
       emoji: '🏢',
       title: s.stellenangebotsTitel || s.hauptberuf || 'Stellenbezeichnung unbekannt',
+      profession: s.hauptberuf || '',   // Beruf laut BA (für Ausschlusswörter)
       company: s.firma || 'Arbeitgeber unbekannt',
       location: ort,
       distanceKm: entfernung,
@@ -48,7 +49,38 @@
     };
   }
 
+  // ---------- Ausschlusswörter ----------
+  // Ganze Wörter, Groß-/Kleinschreibung egal; "Lager*" trifft auch "Lagerist". Geprüft in Titel, Firma, Beruf laut BA
+  // (die BA liefert keinen Anzeigentext). Steht direkt davor kein/keine/ohne/nicht (z. B. "– keine Zeitarbeit"),
+  // zählt der Treffer nicht.
+  const NEGATION = /(?:^|[^\p{L}\p{N}])(?:kein|keine|keinen|keinem|keiner|keines|ohne|nicht)[\s\-–—:]*$/iu;
+  const escRe = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function parseWords(v) {
+    const list = Array.isArray(v) ? v : (typeof v === 'string' ? v.split(',') : []);
+    return list.map(w => String(w).trim().replace(/\s+/g, ' ')).filter(w => w && w !== '*');
+  }
+  // Liefert das erste passende Ausschlusswort oder null
+  function excludeHit(job, words) {
+    const texts = [job.title, job.company, job.profession].filter(t => typeof t === 'string' && t);
+    for (const w of words) {
+      const prefix = w.endsWith('*');
+      const stem = prefix ? w.slice(0, -1).trim() : w;
+      if (!stem) continue;
+      const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escRe(stem)}${prefix ? '' : '(?=$|[^\\p{L}\\p{N}])'}`, 'giu');
+      for (const t of texts) {
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(t))) {
+          const start = m.index + m[1].length;
+          if (!NEGATION.test(t.slice(0, start))) return w;
+        }
+      }
+    }
+    return null;
+  }
+
   function filterJobs(jobs, state) {
+    const excl    = parseWords(state.excludeWords);
     const q       = state.query.trim().toLowerCase();
     const locQ    = state.location.trim().toLowerCase();
     const hasLoc  = locQ.length > 0;
@@ -99,11 +131,14 @@
       if (state.hideRecruiter && job.isRecruiter)           return false;
       if (state.hideTraining  && job.isTrainingOrInternship) return false;
 
+      // — Ausschlusswörter —
+      if (excl.length && excludeHit(job, excl)) return false;
+
       return true;
     });
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs };
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, parseWords };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

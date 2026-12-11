@@ -363,6 +363,12 @@
     ::-webkit-scrollbar-track { background: var(--bg-base); }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
 
+    .exclude-input { padding-left: 12px; }
+    .exclude-hint { font-size: .75rem; color: var(--text-muted); margin-top: 6px; line-height: 1.4; }
+    .excluded-note { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+      font-size: .8125rem; color: var(--text-secondary); }
+    .job-card__excluded { font-size: .75rem; color: var(--warning, #f0b35b); margin-top: 6px; }
+
     /* Tippen: kein rechteckiges Aufblinken (Android), stattdessen Aufhellen in der Form des Knopfs */
     html { -webkit-tap-highlight-color: transparent; }
     button:active, summary:active, .radio-option label:active, .toggle-switch:active, .radius-btn:active, .toggle-item:active { filter: brightness(1.3); }
@@ -677,6 +683,17 @@
             </label>
           </div>
         </div>
+      </div>
+
+      <div class="filter-divider"></div>
+
+      <!-- Ausschlusswörter -->
+      <div class="filter-section">
+        <p class="filter-section__title"><label for="exclude-words">Ausschlusswörter</label></p>
+        <input class="input-field exclude-input" id="exclude-words" type="text" autocomplete="off"
+               placeholder="z. B. Vertrieb, Außendienst, Lager*" />
+        <p class="exclude-hint">Mit Komma trennen. Ganze Wörter in Titel, Firma und Beruf laut BA; „Lager*“ trifft auch „Lagerist“.
+          Steht „kein/keine/ohne/nicht“ direkt davor, wird nicht ausgeblendet.</p>
       </div>
 
     </div><!-- /filter-body -->
@@ -1044,17 +1061,24 @@ const DEFAULTS = Object.freeze({
   //   false (Standard) = BA-Treffer werden nicht lokal nach dem Suchwort gefiltert (die BA hat schon gesucht)
   //   true             = Suchwort muss in Titel, Firma oder Beschreibung vorkommen
   strictQuery:   false,
+  // Ausschlusswörter (Komma-Liste, siehe filters.js); leer = keine
+  excludeWords:  '',
 });
 
 // Aktiver Zustand – wird bei Filteränderungen mutiert
-const state = { ...DEFAULTS, hasSearched: false, visibleCount: 5, dataSource: 'test' };
+const state = { ...DEFAULTS, hasSearched: false, visibleCount: 5, dataSource: 'test', showExcluded: false };
 
 /* ======================================================
  * 3. FILTERLOGIK
  * ====================================================== */
 // Die eigentliche Filterlogik steht in filters.js (gemeinsam mit dem Benachrichtigungsdienst genutzt).
 function filterJobs() {
-  return JobFilters.filterJobs(activeJobs, state);
+  return JobFilters.filterJobs(activeJobs, state.showExcluded ? { ...state, excludeWords: '' } : state);
+}
+// Wie viele Stellen nur wegen Ausschlusswörtern fehlen
+function countExcluded() {
+  if (!JobFilters.parseWords(state.excludeWords).length) return 0;
+  return JobFilters.filterJobs(activeJobs, { ...state, excludeWords: '' }).length - JobFilters.filterJobs(activeJobs, state).length;
 }
 
 /* ======================================================
@@ -1082,6 +1106,9 @@ function getActiveChips() {
 
   // Suchwort streng — Chip erscheint wenn Toggle AN
   if (state.strictQuery) chips.push({ key: 'strictQuery', label: 'Suchwort streng geprüft' });
+
+  // Ausschlusswörter
+  if (JobFilters.parseWords(state.excludeWords).length) chips.push({ key: 'excludeWords', label: 'Ausschlusswörter' });
 
   // Ort + Radius (nur wenn Ort eingegeben)
   if (state.location.trim()) chips.push({ key: 'radius', label: `Radius: ${state.radius} km` });
@@ -1134,6 +1161,11 @@ function buildTags(job) {
 /* ======================================================
  * 7. JOB-KARTE RENDERN
  * ====================================================== */
+function excludedMark(job) {
+  if (!state.showExcluded) return '';
+  const hit = JobFilters.excludeHit(job, JobFilters.parseWords(state.excludeWords));
+  return hit ? `<p class="job-card__excluded">🚫 Ausschlusswort: ${esc(hit)}</p>` : '';
+}
 function renderCard(job) {
   const tags = buildTags(job);
   const tagHtml = tags.map(t => `<span class="tag ${t.css}">${t.text}</span>`).join('');
@@ -1145,6 +1177,7 @@ function renderCard(job) {
         <div class="job-card__info">
           <h2 class="job-card__title">${job.title}</h2>
           <p class="job-card__company">${job.company}</p>
+          ${excludedMark(job)}
         </div>
       </div>
       <div class="job-card__meta">
@@ -1216,6 +1249,7 @@ function renderResults() {
   }
 
   const found      = filterJobs();
+  const excludedCount = countExcluded();
   const total      = activeJobs.length;
   const hidden     = total - found.length;
 
@@ -1239,11 +1273,17 @@ function renderResults() {
     <span class="stat-item">
       <span class="stat-dot stat-dot--found"></span>
       <span class="stat-value">${found.length}</span>&nbsp;passende Stellen
-    </span>` + (partial ? `
+    </span>` + (excludedCount ? `
+    <span class="excluded-note" id="excluded-note">
+      <span>🚫 ${excludedCount} durch Ausschlusswörter ${state.showExcluded ? 'markiert (werden angezeigt)' : 'ausgeblendet'}</span>
+      <button class="link-btn" id="btn-toggle-excluded" type="button">${state.showExcluded ? 'wieder ausblenden' : 'anzeigen'}</button>
+    </span>` : '') + (partial ? `
     <span class="stats-note">⚠️ Zahlen nicht exakt: erst ${total} von ${Math.min(baTotal, BA_MAX_RESULTS)} Stellen geladen.</span>` : '');
 
   // Aktive Einschränkungen (nur für das Badge im Filter-Header)
   const chips = getActiveChips();
+  const exBtn = document.getElementById('btn-toggle-excluded');
+  if (exBtn) exBtn.addEventListener('click', () => { state.showExcluded = !state.showExcluded; renderResults(); });
 
   // Badge im Filter-Header (Anzahl aktiver Einschränkungen)
   const badge = document.getElementById('filter-badge');
@@ -1489,6 +1529,13 @@ bindToggle('hideTraining',  'hideTraining',  true, false);
 // Suchwort streng prüfen (Toggle AN = auch BA-Treffer lokal nach dem Suchwort filtern)
 bindToggle('strictQuery',   'strictQuery',   true, false);
 
+// Ausschlusswörter: lokal filtern (kein neuer BA-Abruf), kurz nach dem Tippen
+let excludeTimer = null;
+document.getElementById('exclude-words').addEventListener('input', e => {
+  clearTimeout(excludeTimer);
+  excludeTimer = setTimeout(() => { state.excludeWords = e.target.value; state.visibleCount = 5; renderResults(); }, 300);
+});
+
 // Filter-Header aufklappen / zuklappen
 document.getElementById('filter-header').addEventListener('click', () => {
   const body    = document.getElementById('filter-body');
@@ -1526,6 +1573,10 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 
   // Stellenart (alle zurück auf Standard = false = AUS)
   ['hideTemp','hideRecruiter','hideTraining','strictQuery'].forEach(k => syncToggleUI(k, DEFAULTS[k]));
+
+  // Ausschlusswörter
+  document.getElementById('exclude-words').value = '';
+  state.showExcluded = false;
 
   update();
 });
@@ -1628,7 +1679,8 @@ function currentSearchInput() {
   return {
     query: $id('q').value, location: $id('loc').value, radius: state.radius,
     filters: { contract: state.contract, fullTime: state.fullTime, partTime: state.partTime, showShift: state.showShift,
-      hideTemp: state.hideTemp, hideRecruiter: state.hideRecruiter, hideTraining: state.hideTraining, strictQuery: state.strictQuery },
+      hideTemp: state.hideTemp, hideRecruiter: state.hideRecruiter, hideTraining: state.hideTraining, strictQuery: state.strictQuery,
+      excludeWords: JobFilters.parseWords(state.excludeWords) },
   };
 }
 
@@ -1643,6 +1695,7 @@ function filterLabels(f) {
   if (f.hideRecruiter) l.push('ohne Personalvermittlung');
   if (f.hideTraining) l.push('ohne Ausbildung/Praktika');
   if (f.strictQuery) l.push('Suchwort streng');
+  if ((f.excludeWords || []).length) l.push('ohne Wörter: ' + f.excludeWords.join(', '));
   return l.length ? l.join(', ') : 'keine Filter';
 }
 
@@ -1698,6 +1751,8 @@ function loadIntoForm(s) {
     state[k] = s.filters[k]; syncToggleUI(k, s.filters[k]);
   }
   state.showNight = s.filters.showShift;   // ein Schalter für Schicht/Nacht/Wochenende
+  state.excludeWords = (s.filters.excludeWords || []).join(', ');
+  $id('exclude-words').value = state.excludeWords;
 }
 
 function openSavePanel() {
@@ -1893,6 +1948,7 @@ function renderRunResult(r) {
     const d = document.createElement('div'); d.className = 'run-line';
     const parts = [`${s.name}: ${STATUS_TEXT[s.status] || s.status}`];
     if (typeof s.loaded === 'number') parts.push(`${s.loaded} von der BA geladen (letzte 28 Tage), ${s.matched} passend`);
+    if (s.excluded) parts.push(`${s.excluded} durch Ausschlusswörter ausgeblendet`);
     if (typeof s.new === 'number') parts.push(`${s.new} neu`);
     if (s.error) parts.push(s.error);
     d.textContent = parts.join(' · ');

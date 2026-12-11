@@ -43,7 +43,8 @@ function stateFor(search) {
   const f = search.filters || {};
   return { query: search.query, location: search.location, radius: search.radius, contract: f.contract || 'egal',
     fullTime: f.fullTime !== false, partTime: f.partTime !== false, showShift: !!f.showShift, showNight: !!f.showShift,
-    hideTemp: !!f.hideTemp, hideRecruiter: !!f.hideRecruiter, hideTraining: !!f.hideTraining, strictQuery: !!f.strictQuery };
+    hideTemp: !!f.hideTemp, hideRecruiter: !!f.hideRecruiter, hideTraining: !!f.hideTraining, strictQuery: !!f.strictQuery,
+    excludeWords: Array.isArray(f.excludeWords) ? f.excludeWords : [] };
 }
 
 // Wendet dieselben Filter an wie die App. Liefert [{ raw, job }]
@@ -99,7 +100,9 @@ async function runForUser({ redis, telegram, fetchBA, user, searches, now = new 
       continue;   // Merkliste unverändert lassen
     }
     const matched = matchSearch(res.jobs, search);
-    Object.assign(r, { loaded: res.jobs.length, total: res.total, matched: matched.length, capped: res.capped });
+    const excluded = (search.filters && (search.filters.excludeWords || []).length)
+      ? matchSearch(res.jobs, { ...search, filters: { ...search.filters, excludeWords: [] } }).length - matched.length : 0;
+    Object.assign(r, { loaded: res.jobs.length, total: res.total, matched: matched.length, excluded, capped: res.capped });
 
     const baseAt = Number(await redis.cmd('GET', `base:${user.uid}:${search.id}`)) || 0;
     const criteriaAt = Math.floor(Date.parse(search.criteriaChangedAt || 0) / 1000) || 0;

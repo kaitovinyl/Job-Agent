@@ -12,7 +12,11 @@ test('[lokal] Gemeinsame Filterdatei: Mapping der BA-Stellen unverändert (Finge
   const app = loadApp();
   const jobs = dataset(app);
   assert.equal(jobs.length, golden.jobs);
-  assert.equal(digest(JSON.stringify(jobs.filter(j => j.fromBA))), golden.mapping);
+  // Neues Feld „profession“ (Beruf laut BA, für Ausschlusswörter) kam später dazu: für den Vergleich mit dem
+  // alten Fingerabdruck herausnehmen, separat prüfen. Alle anderen Felder müssen unverändert sein.
+  const ba = jobs.filter(j => j.fromBA);
+  assert.equal(digest(JSON.stringify(ba.map(({ profession, ...rest }) => rest))), golden.mapping);
+  assert.ok(ba.every(j => typeof j.profession === 'string'));
 });
 
 test('[lokal] Gemeinsame Filterdatei: App liefert in allen 831 Filterkombinationen dieselben Treffer wie vorher', () => {

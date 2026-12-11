@@ -421,3 +421,26 @@ test('[simuliert] UI: Seitenfuß behauptet nicht mehr "Testbetrieb / keine echte
   assert.doesNotMatch(f, /Testbetrieb|Keine echten/);
   assert.match(f, /Bundesagentur für Arbeit/);
 });
+
+test('[simuliert] UI: Ausschlusswörter blenden lokal aus (ohne neue BA-Anfrage), Zähler + „anzeigen“ mit Markierung, Reset leert', { skip }, async t => {
+  const s = await session(t);
+  await s.openConditions(); await s.search();
+  const reqs = s.reqs.length;
+  await s.page.fill('#exclude-words', 'Randstad');
+  await s.page.waitForTimeout(600);
+  assert.equal(s.reqs.length, reqs, 'kein neuer BA-Abruf');
+  let txt = await s.text();
+  assert.doesNotMatch(txt, /Randstad/);
+  assert.match(txt, /1 durch Ausschlusswörter ausgeblendet/);
+  assert.match(await s.page.innerText('#filter-badge'), /\d/);
+  await s.page.click('#btn-toggle-excluded'); await s.page.waitForTimeout(200);
+  txt = await s.text();
+  assert.match(txt, /Randstad/);
+  assert.match(txt, /🚫 Ausschlusswort: Randstad/);
+  await s.page.click('#btn-toggle-excluded'); await s.page.waitForTimeout(200);
+  assert.doesNotMatch(await s.text(), /Randstad/);
+  await s.page.click('#btn-reset'); await s.page.waitForTimeout(1200);
+  assert.equal(await s.page.inputValue('#exclude-words'), '');
+  assert.match(await s.text(), /Randstad/);
+  assert.doesNotMatch(await s.text(), /Ausschlusswörter/);
+});

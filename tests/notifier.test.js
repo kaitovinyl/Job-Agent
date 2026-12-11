@@ -265,3 +265,16 @@ test('[simuliert] BA-Abruf: doppelte Referenznummern (Seitenverschiebung) werden
   const r = await fetchAllForSearch(search(), { fetchImpl: fakeFetch([p1, [p1[99], ...many(5)]]).f });
   assert.equal(r.jobs.length, 105);
 });
+
+test('[simuliert] Ausschlusswörter in der automatischen Suche: Stelle wird nicht gemeldet, Anzahl steht im Bericht', async () => {
+  const w = world(); const s = search({ filters: { ...FILTER_DEFAULTS, excludeWords: ['Vertrieb', 'Lager*'] } });
+  w.ba.jobs[s.id] = [];
+  await w.run([s]);
+  const ok = job(), v = job({ stellenangebotsTitel: 'Mechaniker Vertrieb (m/w/d)' }), l = job({ hauptberuf: 'Lagerist/in' }),
+    neg = job({ stellenangebotsTitel: 'Mechaniker – kein Vertrieb' });
+  w.ba.jobs[s.id] = [ok, v, l, neg];
+  const r = await w.run([s]);
+  assert.equal(r.searches[0].matched, 2);
+  assert.equal(r.searches[0].excluded, 2);
+  assert.deepEqual(Object.keys(w.funde()).sort(), [ok.referenznummer, neg.referenznummer].sort());
+});

@@ -100,7 +100,7 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
     const req = route.request();
     s.detailReqs.push({ ref: new URL(req.url()).searchParams.get('ref'), auth: req.headers().authorization || null });
     if (s.detailFail) return json(route, 502, { error: 'BA antwortet mit 500' });
-    json(route, 200, { ref: 'x', description: 'Ihre Aufgaben:\n<b>Wartung</b> von Anlagen', temp: true, agency: false });
+    json(route, 200, { ref: 'x', description: '## Ihre Aufgaben\n\n\n\n<b>Wartung</b> von Anlagen\nElektriker\\*in **gern** auch Quereinsteiger, 3 \\* 8 h', temp: true, agency: false });
   });
   s.notifyReply = { status: 200, body: { dry: true, searches: [], messages: [], errors: [] } };
   await page.route('**/api/notify*', route => {
@@ -636,6 +636,8 @@ test('[simuliert] Anzeigentext: auf Antippen geladen (einmal), nur als Text, Zei
   await s.page.click(`${c1} button[data-desc]`); await s.page.waitForTimeout(300);
   const txt = await s.page.innerText(`${c1} .desc`);
   assert.match(txt, /Laut BA: Zeitarbeit/); assert.match(txt, /<b>Wartung<\/b> von Anlagen/);
+  assert.match(txt, /^Ihre Aufgaben$/m, 'ohne ##'); assert.match(txt, /Elektriker\*in gern auch Quereinsteiger, 3 \* 8 h/, 'ohne \\ und **');
+  assert.doesNotMatch(txt, /\n\s*\n\s*\n/, 'keine Riesenlücken');
   assert.equal(await s.page.locator(`${c1} .desc b`).count(), 0, 'kein HTML');
   await s.page.click(`${c1} button[data-desc]`);
   assert.equal(await s.page.isVisible(`${c1} .desc`), false);

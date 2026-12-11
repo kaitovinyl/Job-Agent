@@ -2045,13 +2045,16 @@ function loadDetail(ref) {
 function descButton(ref) {
   return `<button class="chip desc-btn" type="button" data-desc="${esc(ref)}" aria-expanded="false">📄 Anzeigentext</button>`;
 }
+// Die BA liefert Markdown-Zeichen mit („## Überschrift“, „Elektriker\\*in“, „**fett**“) – für die Anzeige entfernen
+const cleanDesc = t => String(t || '').replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1')
+  .replace(/\\([\\`*_{}\[\]()#+\-.!|])/g, '$1').replace(/\n{3,}/g, '\n\n').trim();
 function fillDesc(box, d) {
   box.textContent = '';
   const flags = document.createElement('p');
   const list = [d.temp && 'Zeitarbeit', d.agency && 'private Arbeitsvermittlung'].filter(Boolean);
   flags.className = 'desc__flags' + (list.length ? ' desc__flags--warn' : '');
   flags.textContent = list.length ? `Laut BA: ${list.join(' · ')}` : 'Laut BA: keine Zeitarbeit, keine private Vermittlung';
-  box.append(flags, document.createTextNode(d.description || 'Die BA liefert zu dieser Stelle keinen Anzeigentext.'));
+  box.append(flags, document.createTextNode(cleanDesc(d.description) || 'Die BA liefert zu dieser Stelle keinen Anzeigentext.'));
 }
 document.addEventListener('click', async e => {
   const btn = e.target.closest('button[data-desc]');

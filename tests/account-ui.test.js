@@ -128,7 +128,7 @@ test('[simuliert] Konto: Login-Link wird erst beim Tippen eingelöst, Sitzung ge
   assert.equal(new URL(s.page.url()).search, '');
   assert.equal(await s.visible('#login-card'), false);
   assert.equal(await s.visible('#account-bar'), true);
-  assert.match(await s.page.innerText('#account-name'), /Kai/);
+  assert.match(await s.page.textContent('#account-name'), /Kai/);
   assert.equal(await s.visible('#btn-save-auto'), true);
   assert.ok(s.calls.some(c => c.path === 'searches' && c.method === 'GET'));
 });
@@ -150,6 +150,9 @@ test('[simuliert] Konto: Abgelaufene Sitzung (401) wird gelöscht, Ansicht bleib
 
 test('[simuliert] Konto: Abmelden ruft logout auf und löscht die Sitzung', { skip }, async t => {
   const s = await session(t);
+  assert.equal(await s.visible('#btn-logout'), false, 'Abmelden steckt im zugeklappten Kontomenü');
+  await s.page.click('#account-bar summary');
+  assert.equal(await s.visible('#btn-logout'), true);
   await s.page.click('#btn-logout'); await s.page.waitForTimeout(300);
   assert.ok(s.calls.some(c => c.action === 'logout' && c.method === 'POST' && c.auth === 'Bearer ' + SESSION));
   assert.equal(await s.stored(), null);
@@ -458,4 +461,38 @@ test('[simuliert] Funde-Karten und Tabs: Text passt (320 px, 360 px mit großer 
     assert.deepEqual(bad, [], `${w}px/${fs}px`);
     assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}px: seitliches Scrollen`);
   }
+});
+
+test('[simuliert] Kontomenü: oben rechts in der Kopfzeile, zu Beginn zu; Tippen öffnet, Tippen daneben schließt', { skip }, async t => {
+  const s = await session(t);
+  const box = await s.page.locator('#account-bar summary').boundingBox();
+  const vw = await s.page.evaluate(() => innerWidth);
+  assert.ok(box.y < 80 && box.x > vw / 2, `Position ${JSON.stringify(box)}`);
+  assert.equal(await s.visible('#account-name'), false);
+  await s.page.click('#account-bar summary');
+  assert.equal(await s.visible('#account-name'), true);
+  assert.match(await s.page.innerText('#account-bar .account-pop'), /Angemeldet als Kai/);
+  await s.page.click('.header__title');
+  assert.equal(await s.visible('#account-name'), false);
+});
+
+test('[simuliert] Arbeitsvertrag: drei Knöpfe in einer Zeile, Text passt (320/360/412 px, auch große Schrift)', { skip }, async t => {
+  const s = await session(t, { loggedIn: false });
+  for (const [w, fs] of [[320, 16], [360, 21], [412, 16], [412, 21]]) {
+    await s.page.setViewportSize({ width: w, height: 900 });
+    await s.page.evaluate(f => { document.documentElement.style.fontSize = f + 'px'; }, fs);
+    const r = await s.page.$$eval('.radio-option label', ls => ls.map(l => { const b = l.getBoundingClientRect(); return { top: b.top, right: b.right, over: l.scrollWidth > l.clientWidth + 1 }; }));
+    assert.equal(r.length, 3);
+    assert.equal(new Set(r.map(x => Math.round(x.top))).size, 1, `${w}px/${fs}px: nicht einzeilig`);
+    assert.deepEqual(r.filter(x => x.over), [], `${w}px/${fs}px: Text abgeschnitten`);
+    assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}px: seitliches Scrollen`);
+  }
+});
+
+test('[simuliert] Tippen: kein rechteckiges Aufblinken (tap-highlight transparent), Rückmeldung per Aufhellen', { skip }, async t => {
+  const s = await session(t, { loggedIn: false });
+  const c = await s.page.evaluate(() => getComputedStyle(document.querySelector('#btn-search')).webkitTapHighlightColor);
+  assert.equal(c, 'rgba(0, 0, 0, 0)');
+  const rule = await s.page.evaluate(() => [...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules]; } catch { return []; } }).some(r => /button:active/.test(r.selectorText || '') && /brightness/.test(r.style.filter)));
+  assert.ok(rule, 'Aufhell-Regel für :active fehlt');
 });

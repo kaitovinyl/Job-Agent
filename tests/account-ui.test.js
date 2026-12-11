@@ -83,6 +83,7 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
   await page.goto(base + url);
   await page.waitForTimeout(400);
   s.visible = sel => page.isVisible(sel);
+  s.openAuto = async () => { if (!(await page.evaluate(() => document.getElementById('auto-card').open))) await page.click('#auto-card summary'); };
   s.stored = () => page.evaluate(() => localStorage.getItem('jobagent.session'));
   return s;
 }
@@ -173,7 +174,8 @@ test('[simuliert] Übergabe: Fehler vom Server (z. B. Grenze erreicht) wird im S
 
 test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, speichert per PUT', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
-  await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(1200);
+  await s.openAuto();
+  await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(800);
   assert.equal(await s.page.inputValue('#q'), 'Mechatroniker');
   assert.equal(await s.page.inputValue('#loc'), 'Augsburg');
   assert.equal(await s.page.getAttribute('.radius-btn[data-radius="50"]', 'class').then(c => /active/.test(c)), true);
@@ -183,7 +185,9 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
   assert.equal(await s.visible('#edit-banner'), true);
   assert.match(await s.page.innerText('#edit-name'), /Mechaniker MUC/);
   assert.equal(await s.page.innerText('#btn-save-auto'), 'Änderungen speichern');
-  // Suche mit den geladenen Werten wurde ausgelöst (Server-Filter inklusive)
+  // Bearbeiten lädt keine Treffer; erst „Jobs finden“ sucht mit den geladenen Werten
+  assert.equal(s.baReqs.length, 0, 'Bearbeiten darf nicht automatisch suchen');
+  await s.page.click('#btn-search'); await s.page.waitForTimeout(800);
   const last = s.baReqs.at(-1);
   assert.equal(last.get('was'), 'Mechatroniker'); assert.equal(last.get('umkreis'), '50');
   assert.equal(last.get('zeitarbeit'), 'false'); assert.equal(last.get('angebotsart'), '1');
@@ -204,6 +208,7 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
 
 test('[simuliert] Bearbeiten abbrechen -> nächstes Speichern legt eine neue Suche an (POST)', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
+  await s.openAuto();
   await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(800);
   await s.page.click('#btn-edit-cancel');
   assert.equal(await s.visible('#edit-banner'), false);
@@ -214,6 +219,7 @@ test('[simuliert] Bearbeiten abbrechen -> nächstes Speichern legt eine neue Suc
 
 test('[simuliert] Pausieren/Fortsetzen und Löschen (mit Rückfrage)', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
+  await s.openAuto();
   await s.page.click('.auto-item [data-act="toggle"]'); await s.page.waitForTimeout(300);
   const put = s.calls.find(c => c.method === 'PUT');
   assert.deepEqual(put.body, { active: false });
@@ -230,7 +236,7 @@ test('[simuliert] Pausieren/Fortsetzen und Löschen (mit Rückfrage)', { skip },
 
 test('[simuliert] Gespeicherte Texte werden nicht als HTML ausgeführt', { skip }, async t => {
   const s = await session(t, { searches: [sample({ name: '<img src=x onerror="window.__xss=1">', query: '<b>q</b>', wishWords: ['<i>w</i>'] })] });
-  await s.page.waitForTimeout(200);
+  await s.openAuto(); await s.page.waitForTimeout(200);
   assert.equal(await s.page.evaluate(() => window.__xss), undefined);
   assert.equal(await s.page.locator('#auto-list img, #auto-list b, #auto-list i').count(), 0);
   assert.match(await s.page.innerText('#auto-list'), /<img src=x/);
@@ -241,7 +247,7 @@ test('[simuliert] Knöpfe der Suchen-Liste: Text passt immer hinein (320 px, 360
     const s = await session(t, { searches: [sample({ active: false })] });
     await s.page.setViewportSize({ width: w, height: 900 });
     await s.page.addStyleTag({ content: `html{font-size:${fs}px}` });
-    await s.page.waitForTimeout(200);
+    await s.openAuto(); await s.page.waitForTimeout(200);
     const bad = await s.page.$$eval('.auto-item button', bs => bs.filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent.trim()));
     assert.deepEqual(bad, [], `${w}px/${fs}px: abgeschnitten ${bad}`);
     assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}px: seitliches Scrollen`);
@@ -250,4 +256,32 @@ test('[simuliert] Knöpfe der Suchen-Liste: Text passt immer hinein (320 px, 360
       assert.equal(new Set(tops).size, 1, `412px: Knöpfe nicht in einer Zeile (${tops})`);
     }
   }
+});
+
+test('[simuliert] Liste „Automatische Suchen“ steht oben über der Suche, startet eingeklappt mit Anzahl, klappt auf', { skip }, async t => {
+  const s = await session(t, { searches: [sample(), sample({ id: 'b1b2c3d4e5f60718', name: 'Zwei' })] });
+  const pos = await s.page.evaluate(() => ({
+    auto: document.getElementById('auto-card').getBoundingClientRect().top,
+    search: document.getElementById('search-card').getBoundingClientRect().top,
+    results: document.getElementById('results-section').getBoundingClientRect().top,
+    open: document.getElementById('auto-card').open,
+  }));
+  assert.ok(pos.auto < pos.search, 'Liste muss über der Suchmaske stehen');
+  assert.equal(pos.open, false, 'startet eingeklappt');
+  assert.match(await s.page.innerText('#auto-card summary'), /Automatische Suchen \(2\)/);
+  assert.equal(await s.visible('.auto-item'), false);
+  await s.openAuto();
+  assert.equal(await s.visible('.auto-item'), true);
+  await s.page.click('#auto-card summary');
+  assert.equal(await s.visible('.auto-item'), false);
+});
+
+test('[simuliert] Nach dem Speichern ist die Liste aufgeklappt und zeigt die neue Suche', { skip }, async t => {
+  const s = await session(t);
+  await s.page.fill('#q', 'Elektroniker'); await s.page.fill('#loc', 'Ulm');
+  await s.page.click('#btn-save-auto'); await s.page.fill('#sv-name', 'Neu');
+  await s.page.click('#sv-ok'); await s.page.waitForTimeout(400);
+  assert.equal(await s.page.evaluate(() => document.getElementById('auto-card').open), true);
+  assert.equal(await s.visible('.auto-item'), true);
+  assert.match(await s.page.innerText('#auto-card summary'), /\(1\)/);
 });

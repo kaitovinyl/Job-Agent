@@ -382,8 +382,12 @@
     .row-btns > button { flex: 1 1 0; min-width: 0; margin-top: 0; }
     .form-msg { font-size: .8125rem; margin-top: var(--space-sm); color: var(--text-secondary); }
     .form-msg.error { color: var(--danger); }
-    .auto-card h2 { font-size: 1rem; margin-bottom: var(--space-xs); }
-    .auto-card .sub { font-size: .8125rem; color: var(--text-muted); margin-bottom: var(--space-md); }
+    .auto-card summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+      font-size: 1rem; font-weight: 700; list-style: none; }
+    .auto-card summary::-webkit-details-marker { display: none; }
+    .auto-card .auto-chev { color: var(--text-muted); transition: transform .2s; }
+    .auto-card[open] .auto-chev { transform: rotate(180deg); }
+    .auto-card .sub { font-size: .8125rem; color: var(--text-muted); margin: var(--space-sm) 0 var(--space-md); }
     .auto-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md);
       margin-bottom: var(--space-sm); background: var(--bg-surface); }
     .auto-item__head { display: flex; justify-content: space-between; gap: var(--space-sm); align-items: baseline; }
@@ -428,10 +432,18 @@
     <p class="form-msg" id="login-msg" aria-live="polite"></p>
   </section>
 
+  <!-- ========== AUTOMATISCHE SUCHEN (oben, einklappbar) ========== -->
+  <details class="search-card auto-card" id="auto-card" hidden>
+    <summary><span>Automatische Suchen (<span id="auto-count">0</span>)</span><span class="auto-chev" aria-hidden="true">▾</span></summary>
+    <p class="sub" id="auto-sub"></p>
+    <div id="auto-list"></div>
+    <p class="form-msg" id="auto-msg" aria-live="polite"></p>
+  </details>
+
   <!-- ========== SUCHKARTE ========== -->
-  <section class="search-card">
+  <section class="search-card" id="search-card">
     <div class="edit-banner" id="edit-banner" hidden>
-      <span>Du bearbeitest: <strong id="edit-name"></strong></span>
+      <span>Du bearbeitest: <strong id="edit-name"></strong><br><small>Ändern, mit „Jobs finden“ prüfen, dann „Änderungen speichern“.</small></span>
       <button class="link-btn" id="btn-edit-cancel" type="button">Abbrechen</button>
     </div>
     <div class="input-group">
@@ -629,14 +641,6 @@
     <div id="data-source-banner" aria-live="polite"></div>
     <div class="results-stats" id="results-stats" aria-live="polite"></div>
     <div id="job-cards"></div>
-  </section>
-
-  <!-- ========== AUTOMATISCHE SUCHEN ========== -->
-  <section class="search-card auto-card" id="auto-card" hidden>
-    <h2>Automatische Suchen</h2>
-    <p class="sub" id="auto-sub"></p>
-    <div id="auto-list"></div>
-    <p class="form-msg" id="auto-msg" aria-live="polite"></p>
   </section>
 
   <footer class="footer">Job-Agent · Stellenangebote der Bundesagentur für Arbeit (bei Ausfall: Testdaten, siehe Hinweis oben)</footer>
@@ -1586,6 +1590,7 @@ function filterLabels(f) {
 }
 
 function renderAutoList() {
+  $id('auto-count').textContent = autoSearches.length;
   $id('auto-sub').textContent = `${autoSearches.length} von ${autoMax} – Telegram-Benachrichtigung ist noch nicht aktiv (folgt).`;
   $id('auto-list').innerHTML = autoSearches.length === 0
     ? '<p class="auto-item__line">Noch keine. Stell oben eine Suche mit Filtern ein und tippe auf „Als automatische Suche speichern".</p>'
@@ -1658,6 +1663,7 @@ async function saveAutoSearch() {
     setEditing(null);
     await loadAutoSearches();
     $id('auto-msg').textContent = 'Gespeichert.'; $id('auto-msg').className = 'form-msg';
+    $id('auto-card').open = true;
     $id('auto-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     $id('sv-msg').textContent = e.message; $id('sv-msg').className = 'form-msg error';
@@ -1674,8 +1680,8 @@ async function onAutoListClick(e) {
   if (act === 'edit') {
     loadIntoForm(s); setEditing(s);
     $id('save-panel').hidden = true;
-    document.querySelector('.search-card:not(#login-card)').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    triggerSearch();   // Treffer mit den geladenen Einstellungen zeigen
+    // Nur Maske und Filter füllen; Treffer erst, wenn „Jobs finden“ getippt wird
+    $id('search-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
   try {

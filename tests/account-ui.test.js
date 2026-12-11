@@ -592,8 +592,8 @@ test('[simuliert] Treffer merken: 🤔 legt die Stelle in „Funde“ (Vielleich
   const post = s.calls.find(c => c.path === 'funde' && c.method === 'POST');
   assert.equal(post.ref, ref); assert.equal(post.body.status, 'vielleicht'); assert.equal(typeof post.body.distanceKm, 'number');
   assert.match(await s.page.innerText(card), /In Funde: Vielleicht/);
-  assert.equal(await s.page.locator(`${card} button[data-mmove="vielleicht"]`).count(), 0);
-  assert.equal(await s.page.locator(`${card} button[data-mmove="neu"]`).count(), 1, '↩ zurück zu Neu');
+  assert.equal(await s.page.locator(`${card} button[data-mmove="vielleicht"][aria-pressed="true"]:disabled`).count(), 1, 'aktueller Status hervorgehoben');
+  assert.equal(await s.page.locator(`${card} button[data-mmove]`).count(), 3, 'feste Plätze, kein ↩ bei manuellen');
   await s.page.click('#funde-card summary').catch(() => {});
   if (!(await s.page.evaluate(() => document.getElementById('funde-card').open))) await s.page.click('#funde-card summary');
   await s.page.click('#funde-tabs [data-tab="vielleicht"]');
@@ -672,4 +672,39 @@ test('[simuliert] Fundkarte: Herkunft vorne – „🔍 manuell“ bzw. „🤖 
   const auto = await s.page.$$eval('.fund[data-ref="AUTO-1"] .fund__chips > *', els => els.map(e => e.textContent.trim()));
   assert.equal(auto[0], '🤖 automatisch');
   assert.equal(auto.filter(x => /manuell|automatisch/.test(x)).length, 1, 'genau eine Herkunft');
+});
+
+
+test('[simuliert] Feste Plätze: 🤔 ✓ 🗑 bleiben stehen, aktueller Status hervorgehoben; ↩ nur bei automatischen Funden außerhalb „Neu“', { skip }, async t => {
+  const s = await session(t, { funde: [] });
+  await manualSearch(s);
+  const ref = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
+  const xs = () => s.page.$$eval(`${resultCard(ref)} .move-btn`, bs => bs.map(b => [b.textContent, Math.round(b.getBoundingClientRect().left)]));
+  const before = await xs();
+  assert.deepEqual(before.map(x => x[0]), ['🤔', '✓', '🗑']);
+  await tapMove(s, `${resultCard(ref)} button[data-mmove="erledigt"]`); await s.page.waitForTimeout(300);
+  assert.deepEqual(await xs(), before, 'Knöpfe springen nicht');
+  assert.equal(await s.page.getAttribute(`${resultCard(ref)} button[data-mmove="erledigt"]`, 'aria-pressed'), 'true');
+  // Automatischer Fund in „Vielleicht“: ↩ links dazu, 🤔 ✓ 🗑 an denselben Plätzen wie in „Neu“
+  const s2 = await session(t, { funde: [{ ...FUNDE[0], refnr: 'AU-1', status: 'neu' }, { ...FUNDE[0], refnr: 'AU-2', status: 'vielleicht' }] });
+  const pos = sel => s2.page.$$eval(`${sel} .move-btn`, bs => bs.map(b => [b.textContent, Math.round(b.getBoundingClientRect().right), b.disabled]));
+  const neu = await pos('.fund[data-ref="AU-1"]');
+  assert.deepEqual(neu.map(x => x[0]), ['🤔', '✓', '🗑']);
+  await s2.page.click('#funde-tabs [data-tab="vielleicht"]');
+  const vie = await pos('.fund[data-ref="AU-2"]');
+  assert.deepEqual(vie.map(x => x[0]), ['↩', '🤔', '✓', '🗑']);
+  assert.deepEqual(vie.slice(1).map(x => x[1]), neu.map(x => x[1]), 'gleiche Plätze');
+  assert.deepEqual(vie.map(x => x[2]), [false, true, false, false], 'nur der aktuelle ist gesperrt');
+  assert.equal(await s2.page.getAttribute('.fund[data-ref="AU-2"] [data-move="neu"]', 'aria-label'), 'Zurück zu Neu');
+});
+
+test('[simuliert] Ränder (Vorschlag B): Text der Funde und Treffer beginnt höchstens 24 px vom Rand (412 px), kein seitliches Scrollen', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  await s.page.setViewportSize({ width: 412, height: 900 });
+  await manualSearch(s);
+  const m = await s.page.evaluate(() => ({
+    fund: document.querySelector('.fund .fund__title').getBoundingClientRect().left,
+    job: document.querySelector('#job-cards .fund__title').getBoundingClientRect().left,
+    over: document.documentElement.scrollWidth > innerWidth }));
+  assert.ok(m.fund <= 24, `Fund ${m.fund}`); assert.ok(m.job <= 24, `Treffer ${m.job}`); assert.equal(m.over, false);
 });

@@ -43,6 +43,7 @@
       --chip-border:    rgba(79,110,247,.35);
       --space-xs: 4px; --space-sm: 8px; --space-md: 16px;
       --space-lg: 24px; --space-xl: 32px;
+      --box-pad: 14px;   /* Innenabstand der großen Boxen (schmal fürs Handy) */
       --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px;
       --shadow-sm:     0 1px 3px rgba(0,0,0,.5);
       --shadow-md:     0 4px 16px rgba(0,0,0,.6);
@@ -59,7 +60,7 @@
     /* ====================================================
      * LAYOUT
      * ==================================================== */
-    .app { max-width: 520px; margin: 0 auto; padding: 0 var(--space-md) 80px; }
+    .app { max-width: 520px; margin: 0 auto; padding: 0 var(--space-sm) 80px; }
 
     /* ====================================================
      * HEADER
@@ -94,7 +95,7 @@
      * ==================================================== */
     .search-card {
       background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: var(--radius-xl); padding: var(--space-lg);
+      border-radius: var(--radius-xl); padding: var(--box-pad);
       box-shadow: var(--shadow-md); margin-bottom: var(--space-md);
     }
     .input-group { margin-bottom: var(--space-md); }
@@ -153,7 +154,7 @@
     }
     .filter-header {
       display: flex; align-items: center; justify-content: space-between;
-      padding: var(--space-md) var(--space-lg); cursor: pointer; user-select: none;
+      padding: var(--space-md) var(--box-pad); cursor: pointer; user-select: none;
     }
     .filter-header-left { display: flex; align-items: center; gap: var(--space-sm); }
     .filter-header-left svg { color: var(--accent); width: 16px; height: 16px; }
@@ -164,7 +165,7 @@
     }
     .filter-badge.visible { display: inline-block; }
     .filter-toggle-icon { color: var(--text-muted); transition: transform .2s; width: 16px; height: 16px; }
-    .filter-body { padding: 0 var(--space-lg) var(--space-lg); border-top: 1px solid var(--border); }
+    .filter-body { padding: 0 var(--box-pad) var(--box-pad); border-top: 1px solid var(--border); }
     .filter-body.collapsed { display: none; }
     .filter-section { padding-top: var(--space-md); }
     .filter-section__title {
@@ -216,7 +217,7 @@
     .toggle-switch input:checked + .toggle-switch-track::before { transform: translateX(14px); background: #fff; }
 
     .filter-divider { height: 1px; background: var(--border); margin: var(--space-md) 0 0; }
-    .filter-reset-row { padding: var(--space-md) var(--space-lg); border-top: 1px solid var(--border); text-align: center; }
+    .filter-reset-row { padding: var(--space-md) var(--box-pad); border-top: 1px solid var(--border); text-align: center; }
     .btn-reset {
       background: none; border: none; color: var(--text-muted); font-size: .8125rem;
       font-family: inherit; cursor: pointer; padding: 4px 8px;
@@ -275,7 +276,7 @@
      * ==================================================== */
     .job-card {
       background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: var(--radius-md); padding: var(--space-md);
+      border-radius: var(--radius-md); padding: 12px;
       margin-bottom: var(--space-sm); box-shadow: var(--shadow-sm);
       transition: border-color .15s, box-shadow .15s;
     }
@@ -407,11 +408,12 @@
     .funde-tabs button[aria-selected="true"] { color: var(--accent-hover); border-bottom-color: var(--accent); }
     .funde-tabs .cnt { display: block; font-weight: 400; }
     .funde-hint { font-size: .6875rem; color: var(--text-muted); margin: 4px 0 var(--space-sm); text-align: center; }
-    .funde-panel { touch-action: pan-y; min-height: 120px; }
+    /* Funde als Liste über die ganze Boxbreite (nur Trennlinien), Highlight als blaue Leiste links */
+    .funde-panel { touch-action: pan-y; min-height: 120px; margin: 0 calc(-1 * var(--box-pad)); }
     .funde-day { font-size: .75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em;
-      margin: var(--space-md) 0 var(--space-sm); }
-    .fund { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md); margin-bottom: var(--space-sm); background: var(--bg-surface); }
-    .fund.hl { border-color: var(--accent); }
+      margin: var(--space-md) 0 var(--space-sm); padding: 0 var(--box-pad); }
+    .fund { border-top: 1px solid var(--border); padding: 12px var(--box-pad); }
+    .fund.hl { box-shadow: inset 3px 0 0 var(--accent); }
     .fund__title { font-weight: 700; color: var(--text-primary); text-decoration: none; overflow-wrap: anywhere; }
     .fund__title:hover { text-decoration: underline; }
     .fund__line { font-size: .8125rem; color: var(--text-secondary); margin-top: 4px; overflow-wrap: anywhere; }
@@ -435,11 +437,12 @@
     .move-btn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg-card);
       font-size: 1rem; color: var(--text-primary); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
     .move-btn:disabled { opacity: .4; }
+    .move-btn--on, .move-btn--on:disabled { opacity: 1; background: var(--accent-dim); border-color: var(--accent); cursor: default; }
     .undo-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center;
       gap: var(--space-md); max-width: calc(100% - 32px); padding: 10px 16px; background: var(--bg-card); border: 1px solid var(--border);
       border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-size: .8125rem; color: var(--text-primary); }
     .undo-bar .link-btn { font-weight: 700; white-space: nowrap; }
-    .funde-empty { font-size: .8125rem; color: var(--text-muted); padding: var(--space-lg) 0; text-align: center; }
+    .funde-empty { font-size: .8125rem; color: var(--text-muted); padding: var(--space-lg) var(--box-pad); text-align: center; }
     .auto-chev { color: var(--text-muted); transition: transform .2s; }
     .auto-card[open] .auto-chev { transform: rotate(180deg); }
     .auto-card .sub { font-size: .8125rem; color: var(--text-muted); margin: var(--space-sm) 0 var(--space-md); }
@@ -1226,17 +1229,24 @@ function renderCard(job) {
 // ---------- Treffer der manuellen Suche merken/verschieben (landen in „Funde“) ----------
 const resultJobs = new Map();   // Referenznummer -> Treffer (für das Auffrischen einzelner Karten)
 const resultRef = job => (job.fromBA && /^ba-/.test(job.id) ? job.id.slice(3) : null);
-const MANUAL_MOVES = ['vielleicht', 'erledigt', 'papierkorb'];
+// Feste Plätze: 🤔 ✓ 🗑 stehen immer an derselben Stelle, der aktuelle Status ist hervorgehoben und nicht antippbar.
+// ↩ (zurück zu Neu / wiederherstellen) nur bei automatischen Funden außerhalb von „Neu“, ganz links – die anderen
+// Knöpfe stehen rechtsbündig und verschieben sich dadurch nicht.
+const FIXED_MOVES = ['vielleicht', 'erledigt', 'papierkorb'];
+function moveButtons(f, attr) {   // f = Fund oder null (Treffer noch nicht gemerkt); attr = data-move / data-mmove
+  const btn = (t, label, on) => `<button class="move-btn${on ? ' move-btn--on' : ''}" type="button" ${attr}="${t}"` +
+    `${on ? ' disabled aria-pressed="true"' : ''} aria-label="${esc(label)}" title="${esc(label)}">${MOVE_ICON[t]}</button>`;
+  const back = f && !f.manual && f.status !== 'neu' ? btn('neu', moveLabel('neu', f.status), false) : '';
+  return back + FIXED_MOVES.map(t => {
+    const on = !!f && f.status === t;
+    return btn(t, on ? `Liegt in „${FUNDE_LABEL[t]}“` : f ? moveLabel(t, f.status) : `Merken: ${FUNDE_LABEL[t]}`, on);
+  }).join('');
+}
 function resultFoot(job) {
   const ref = resultRef(job);
   const f = ref && account ? funde.find(x => x.refnr === ref) : null;
   const meta = [ageText(job.publishedAt), f ? `In Funde: ${FUNDE_LABEL[f.status] || f.status}` : ''].filter(Boolean).map(escHtml).join(' · ');
-  const moves = ref && account
-    ? (f ? FUNDE_TABS.filter(t => t !== f.status) : MANUAL_MOVES).map(t => {
-        const label = f ? moveLabel(t, f.status) : `Merken: ${FUNDE_LABEL[t]}`;
-        return `<button class="move-btn" type="button" data-mmove="${t}" aria-label="${escHtml(label)}" title="${escHtml(label)}">${MOVE_ICON[t]}</button>`;
-      }).join('')
-    : '';
+  const moves = ref && account ? moveButtons(f, 'data-mmove') : '';
   if (!meta && !moves) return '';
   return `<div class="fund__foot"><span class="fund__meta">${meta}</span><span class="fund__moves">${moves}</span></div>`;
 }
@@ -1954,8 +1964,7 @@ function fundCard(f) {
         ${f.status === 'papierkorb' && f.trashedAt ? `<div class="fund__line">Wird am ${esc(new Date((f.trashedAt + 30 * 86400) * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }))} gelöscht.</div>` : ''}
         <div class="fund__foot">
           <span class="fund__meta">${meta}</span>
-          <span class="fund__moves">${FUNDE_TABS.filter(t => t !== f.status).map(t =>
-            `<button class="move-btn" type="button" data-move="${t}" aria-label="${esc(moveLabel(t, f.status))}" title="${esc(moveLabel(t, f.status))}">${MOVE_ICON[t]}</button>`).join('')}</span>
+          <span class="fund__moves">${moveButtons(f, 'data-move')}</span>
         </div>
       </div>`;
 }

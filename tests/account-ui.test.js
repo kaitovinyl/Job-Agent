@@ -235,3 +235,19 @@ test('[simuliert] Gespeicherte Texte werden nicht als HTML ausgeführt', { skip 
   assert.equal(await s.page.locator('#auto-list img, #auto-list b, #auto-list i').count(), 0);
   assert.match(await s.page.innerText('#auto-list'), /<img src=x/);
 });
+
+test('[simuliert] Knöpfe der Suchen-Liste: Text passt immer hinein (320 px, 360 px mit großer Schrift)', { skip }, async t => {
+  for (const [w, fs] of [[320, 16], [360, 21], [412, 16]]) {
+    const s = await session(t, { searches: [sample({ active: false })] });
+    await s.page.setViewportSize({ width: w, height: 900 });
+    await s.page.addStyleTag({ content: `html{font-size:${fs}px}` });
+    await s.page.waitForTimeout(200);
+    const bad = await s.page.$$eval('.auto-item button', bs => bs.filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent.trim()));
+    assert.deepEqual(bad, [], `${w}px/${fs}px: abgeschnitten ${bad}`);
+    assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${w}px: seitliches Scrollen`);
+    if (w === 412 && fs === 16) {   // normale Breite: alle drei in einer Zeile
+      const tops = await s.page.$$eval('.auto-item button', bs => bs.map(b => b.getBoundingClientRect().top));
+      assert.equal(new Set(tops).size, 1, `412px: Knöpfe nicht in einer Zeile (${tops})`);
+    }
+  }
+});

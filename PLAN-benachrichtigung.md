@@ -55,7 +55,7 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
 ## Schritte (jeweils getestet, auf den Entwicklungszweig gepusht)
 1. ✅ Gemeinsame Filterdatei (Browser + Server) mit Vergleichstest alt/neu, keine neue Funktion.
 2. ✅ (Server) Konten, Einladungen, Telegram-Login: `api/telegram.js` (Webhook), `api/auth.js`, `api/telegram-setup.js`, `api/_lib/*`.
-   Offen: Ende-zu-Ende-Test mit Test-Bot (Upstash ist verbunden). Test-Bot: @Jobagent_testbot; TELEGRAM_BOT_TOKEN + TELEGRAM_WEBHOOK_SECRET, ADMIN_TELEGRAM_ID in Vercel (nur Preview) gesetzt; Webhook live verbunden.
+   Offen: Ende-zu-Ende-Test mit Test-Bot (Upstash ist verbunden). Test-Bot: @Jobagent_testbot; TELEGRAM_BOT_TOKEN + TELEGRAM_WEBHOOK_SECRET, ADMIN_TELEGRAM_ID in Vercel (nur Preview) gesetzt; Webhook live verbunden. Ende-zu-Ende vom Nutzer bestätigt: Admin, /login, Suche gespeichert.
 3. ✅ App-Bereich „Automatische Suchen" (Übergabeknopf, Bearbeiten lädt in die normale Maske) + `api/searches.js`. Max. 3 Suchen, Wunschwörter max. 10.
 4. Abrufdienst (alle Seiten, filtern, Merkliste, Telegram), erst Probelauf ohne Versand.
 5. Nach ausdrücklicher Freigabe: `main`, Zeitplan aktivieren, am nächsten Tag prüfen.

@@ -44,6 +44,7 @@ async function session(t) {
       .map(j => pageNo > 1 ? { ...j, referenznummer: `${j.referenznummer}-p${pageNo}` } : j);
     if (s.extraTraining && pageNo === 1) list.push({ ...fixture().ergebnisliste[1], stellenangebotsTitel: 'Ausbildung Industriemechaniker (m/w/d)', stellenangebotsart: 'AUSBILDUNG', firma: 'Lehrbetrieb GmbH', referenznummer: 'T-1' });
     if (u.searchParams.get('angebotsart') === '1') for (let i = list.length - 1; i >= 0; i--) if (list[i].stellenangebotsart !== 'ARBEIT') list.splice(i, 1);
+    if (s.extraList && pageNo === 1) list.push(...s.extraList);
     if (s.extraJob && pageNo === 1) list.push({ ...fixture().ergebnisliste[1], stellenangebotsTitel: 'Mechatroniker (m/w/d)', hauptberuf: 'Mechatroniker/in', firma: 'Siemens AG', referenznummer: 'X-1' });
     if (pageNo > 1 && s.delayPage2) await new Promise(r => setTimeout(r, s.delayPage2));
     if (pageNo > 1 && s.failPage2) return route.fulfill({ status: 502, body: '{}' });
@@ -443,4 +444,26 @@ test('[simuliert] UI: Ausschlusswörter blenden lokal aus (ohne neue BA-Anfrage)
   assert.equal(await s.page.inputValue('#exclude-words'), '');
   assert.match(await s.text(), /Randstad/);
   assert.doesNotMatch(await s.text(), /Ausschlusswörter/);
+});
+
+test('[simuliert] UI: BA-Texte werden nicht als HTML/Code ausgeführt (Titel, Firma, Ort, Beruf, Link)', { skip }, async t => {
+  const s = await session(t);
+  const base = fixture().ergebnisliste[1];
+  s.extraList = [{ ...base, referenznummer: 'XSS-1', stellenangebotsTitel: 'Mechaniker <img src=x onerror="window.__xss=1">',
+    firma: '<b onmouseover="window.__xss=2">Böse GmbH</b>', hauptberuf: '<script>window.__xss=3</script>',
+    stellenlokationen: [{ adresse: { ort: '<i>Ort</i>' } }], arbeitszeitSchichtNachtWochenende: false,
+    externeURL: "https://evil.example/x' onclick='window.__xss=4" },
+  { ...base, referenznummer: 'XSS-2', stellenangebotsTitel: 'Zweite Stelle', externeURL: 'javascript:window.__xss=5', arbeitszeitSchichtNachtWochenende: false }];
+  await s.openConditions(); await s.search();
+  await s.page.click('#btn-show-all').catch(() => {});
+  await s.page.waitForTimeout(300);
+  assert.equal(await s.page.evaluate(() => window.__xss), undefined);
+  assert.equal(await s.page.locator('#job-cards img, #job-cards b, #job-cards i, #job-cards script').count(), 0);
+  const txt = await s.text();
+  assert.match(txt, /Mechaniker <img src=x/);
+  assert.match(txt, /<b onmouseover/);
+  const hrefs = await s.page.$$eval('#job-cards a.btn-outline', as => as.map(a => a.getAttribute('href')));
+  assert.ok(hrefs.every(h => /^https?:\/\//.test(h)), JSON.stringify(hrefs));
+  assert.ok(hrefs.includes("https://evil.example/x' onclick='window.__xss=4"), 'bleibt nur Text im href');
+  assert.equal(await s.page.locator('#job-cards [onclick]').count(), 0);
 });

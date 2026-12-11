@@ -357,6 +357,8 @@ const FUNDE = [
   fund('V-1', { status: 'vielleicht' }), fund('E-1', { status: 'erledigt' }), fund('P-1', { status: 'papierkorb', trashedAt: Math.floor(Date.now() / 1000) }),
 ];
 const panelText = s => s.page.innerText('#funde-panel');
+// Wie ein Mensch: Karte ist schon im Bild, dann tippen (nach dem Scrollen greift der Schutz 0,4 s lang)
+async function tapMove(s, sel) { await s.page.locator(sel).scrollIntoViewIfNeeded(); await s.page.waitForTimeout(450); await s.page.click(sel); }
 const selectedTab = s => s.page.getAttribute('#funde-tabs [aria-selected="true"]', 'data-tab');
 
 test('[simuliert] Funde: abgemeldet unsichtbar; angemeldet mit neuen Funden aufgeklappt, Zähler je Tab, Tab „Neu“ aktiv', { skip }, async t => {
@@ -393,7 +395,7 @@ test('[simuliert] Funde: Tab antippen wechselt; Papierkorb zeigt Löschdatum und
   await s.page.click('#funde-tabs [data-tab="papierkorb"]');
   const txt = await panelText(s);
   assert.match(txt, /Wird am \d\d\.\d\d\.\d{4} gelöscht/);
-  assert.match(txt, /Wiederherstellen/);
+  assert.equal(await s.page.getAttribute('.fund[data-ref="P-1"] [data-move="neu"]', 'aria-label'), 'Wiederherstellen');
 });
 
 test('[simuliert] Funde: Wischen nach links = nächster Tab, nach rechts = vorheriger; senkrecht/kurz wechselt nicht', { skip }, async t => {
@@ -415,7 +417,7 @@ test('[simuliert] Funde: Wischen nach links = nächster Tab, nach rechts = vorhe
 
 test('[simuliert] Funde: Verschieben schickt PUT mit Status, Karte wandert in den anderen Tab, Zähler stimmen', { skip }, async t => {
   const s = await session(t, { funde: FUNDE });
-  await s.page.click('.fund[data-ref="N-1"] [data-move="vielleicht"]'); await s.page.waitForTimeout(300);
+  await tapMove(s, '.fund[data-ref="N-1"] [data-move="vielleicht"]'); await s.page.waitForTimeout(300);
   const c = s.calls.find(x => x.path === 'funde' && x.method === 'PUT');
   assert.equal(c.ref, 'N-1'); assert.deepEqual(c.body, { status: 'vielleicht' });
   assert.equal((await panelText(s)).includes('Stelle N-1'), false);
@@ -423,7 +425,7 @@ test('[simuliert] Funde: Verschieben schickt PUT mit Status, Karte wandert in de
   await s.page.click('#funde-tabs [data-tab="vielleicht"]');
   assert.match(await panelText(s), /Stelle N-1/);
   await s.page.click('#funde-tabs [data-tab="papierkorb"]');
-  await s.page.click('.fund[data-ref="P-1"] [data-move="neu"]'); await s.page.waitForTimeout(300);
+  await tapMove(s, '.fund[data-ref="P-1"] [data-move="neu"]'); await s.page.waitForTimeout(300);
   await s.page.click('#funde-tabs [data-tab="neu"]');
   assert.match(await panelText(s), /Stelle P-1/);
 });
@@ -431,7 +433,7 @@ test('[simuliert] Funde: Verschieben schickt PUT mit Status, Karte wandert in de
 test('[simuliert] Funde: Fehler beim Verschieben -> Meldung, Karte bleibt, Knopf wieder nutzbar', { skip }, async t => {
   const s = await session(t, { funde: FUNDE });
   s.fundeFail = true;
-  await s.page.click('.fund[data-ref="N-1"] [data-move="erledigt"]'); await s.page.waitForTimeout(300);
+  await tapMove(s, '.fund[data-ref="N-1"] [data-move="erledigt"]'); await s.page.waitForTimeout(300);
   assert.match(await s.page.innerText('#funde-msg'), /nicht abrufbar/);
   assert.match(await panelText(s), /Stelle N-1/);
   assert.equal(await s.page.isEnabled('.fund[data-ref="N-1"] [data-move="erledigt"]'), true);
@@ -504,4 +506,49 @@ test('[simuliert] Bearbeiten lädt auch die Ausschlusswörter ins Feld; Liste ze
   assert.match(await s.page.innerText('#auto-list'), /ohne Wörter: Vertrieb, Lager\*/);
   await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(300);
   assert.equal(await s.page.inputValue('#exclude-words'), 'Vertrieb, Lager*');
+});
+
+test('[simuliert] Fundkarte: Lohn, Vertrag, Arbeitszeit, Eintritt, Beruf laut BA (orange bei Abweichung), Alter; alte Funde ohne Zusatzinfos', { skip }, async t => {
+  const pub = ymd(-3);
+  const s = await session(t, { funde: [
+    fund('D-1', { pay: '22–26 €/Std.', contract: 'befristet 12 Mon.', workTime: 'Vollzeit', start: 'ab sofort', profession: 'Elektroniker/in - Betriebstechnik', professionMismatch: true, publishedAt: pub }),
+    fund('D-2', { pay: null, contract: 'Vertrag k. A.', workTime: null, start: null, profession: 'Industriemechaniker/in', professionMismatch: false, publishedAt: ymd(0) }),
+    fund('D-3'),
+  ] });
+  const c1 = await s.page.innerText('.fund[data-ref="D-1"]');
+  for (const x of ['💶 22–26 €/Std.', 'befristet 12 Mon.', 'Vollzeit', 'ab sofort', 'Beruf laut BA: Elektroniker/in - Betriebstechnik', 'seit 3 Tagen online', 'Suche: Test 1']) assert.ok(c1.includes(x), x);
+  assert.equal(await s.page.locator('.fund[data-ref="D-1"] .fund__line--warn').count(), 1);
+  assert.equal(await s.page.locator('.fund[data-ref="D-1"] .chip--pay').count(), 1);
+  const c2 = await s.page.innerText('.fund[data-ref="D-2"]');
+  assert.match(c2, /💶 kein Lohn angegeben/); assert.match(c2, /seit heute online/);
+  assert.equal(await s.page.locator('.fund[data-ref="D-2"] .fund__line--warn').count(), 0);
+  assert.equal(await s.page.locator('.fund[data-ref="D-3"] .fund__chips').count(), 0, 'alter Fund: keine leeren Chips');
+  const icons = await s.page.$$eval('.fund[data-ref="D-1"] .move-btn', bs => bs.map(b => [b.textContent, b.getAttribute('aria-label')]));
+  assert.deepEqual(icons, [['🤔', 'Vielleicht'], ['✓', 'Erledigt'], ['🗑', 'Papierkorb']]);
+});
+
+test('[simuliert] Fundkarte: Tippen direkt nach dem Scrollen zählt nicht; danach schon', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  const sel = '.fund[data-ref="N-1"] [data-move="papierkorb"]';
+  await s.page.locator(sel).scrollIntoViewIfNeeded(); await s.page.waitForTimeout(450);
+  await s.page.evaluate(() => { window.scrollBy(0, 1); window.dispatchEvent(new Event('scroll')); });   // Finger scrollt gerade
+  await s.page.click(sel, { force: true }); await s.page.waitForTimeout(200);
+  assert.equal(s.calls.some(c => c.path === 'funde' && c.method === 'PUT'), false, 'beim Scrollen ignoriert');
+  await s.page.waitForTimeout(450);
+  await s.page.click(sel); await s.page.waitForTimeout(300);
+  assert.ok(s.calls.some(c => c.path === 'funde' && c.method === 'PUT' && c.ref === 'N-1'));
+});
+
+test('[simuliert] Fundkarte: nach dem Verschieben „Rückgängig“ (6 s) – stellt alten Status wieder her', { skip }, async t => {
+  const s = await session(t, { funde: FUNDE });
+  await tapMove(s, '.fund[data-ref="N-1"] [data-move="papierkorb"]'); await s.page.waitForTimeout(300);
+  assert.equal(await s.visible('#undo-bar'), true);
+  assert.match(await s.page.innerText('#undo-bar'), /Nach „Papierkorb“ verschoben/);
+  await s.page.click('#btn-undo'); await s.page.waitForTimeout(300);
+  const puts = s.calls.filter(c => c.path === 'funde' && c.method === 'PUT');
+  assert.deepEqual(puts.map(c => [c.ref, c.body.status]), [['N-1', 'papierkorb'], ['N-1', 'neu']]);
+  assert.match(await panelText(s), /Stelle N-1/);
+  assert.equal(await s.visible('#undo-bar'), false);
+  await tapMove(s, '.fund[data-ref="N-2"] [data-move="erledigt"]'); await s.page.waitForTimeout(6300);
+  assert.equal(await s.visible('#undo-bar'), false, 'verschwindet nach 6 s');
 });

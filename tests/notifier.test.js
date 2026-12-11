@@ -278,3 +278,44 @@ test('[simuliert] Ausschlusswörter in der automatischen Suche: Stelle wird nich
   assert.equal(r.searches[0].excluded, 2);
   assert.deepEqual(Object.keys(w.funde()).sort(), [ok.referenznummer, neg.referenznummer].sort());
 });
+
+test('[simuliert] Fund-Zusatzinfos: Lohn, Vertrag, Arbeitszeit, Eintritt aus den BA-Feldern', () => {
+  const { fundDetails } = require('../api/_lib/notifier');
+  const d = (o, title = 'Mechaniker') => fundDetails(job(o), title, '2026-12-11');
+  assert.equal(d({ verguetungsangabe: 'STUNDENLOHN', gehaltsspanneVon: 18.09, gehaltsspanneBis: 22.97 }).pay, '18,09–22,97 €/Std.');
+  assert.equal(d({ verguetungsangabe: 'STUNDENLOHN', gehaltsspanneVon: 22, gehaltsspanneBis: 26 }).pay, '22–26 €/Std.');
+  assert.equal(d({ verguetungsangabe: 'JAHRESGEHALT', gehaltsspanneVon: 42000, gehaltsspanneBis: 55000 }).pay, '42.000–55.000 €/Jahr');
+  assert.equal(d({ verguetungsangabe: 'JAHRESGEHALT', festgehalt: 40000 }).pay, '40.000 €/Jahr');
+  assert.equal(d({ verguetungsangabe: 'KEINE_ANGABEN' }).pay, null);
+  assert.equal(d({ verguetungsangabe: 'STUNDENLOHN', gehaltsspanneVon: 0 }).pay, null, '0 ist keine Angabe');
+  assert.equal(d({ vertragsdauer: 'BEFRISTET', befristungInMonaten: 12 }).contract, 'befristet 12 Mon.');
+  assert.equal(d({ vertragsdauer: 'KEINE_ANGABE' }).contract, 'Vertrag k. A.');
+  assert.equal(d({ arbeitszeitVollzeit: true, arbeitszeitTeilzeitAbend: true }).workTime, 'Voll-/Teilzeit');
+  assert.equal(d({ arbeitszeitVollzeit: undefined }).workTime, null);
+  assert.equal(d({ eintrittszeitraum: { von: '2026-11-01' } }).start, 'ab sofort');
+  assert.equal(d({ eintrittszeitraum: { von: '2026-12-20' } }).start, 'ab 20.12.');
+  assert.equal(d({ eintrittszeitraum: { von: '2027-02-01' } }).start, 'ab 01.02.2027');
+});
+
+test('[simuliert] Fund-Zusatzinfo „Beruf laut BA passt nicht zum Titel“: nur bei echter Abweichung', () => {
+  const { professionMismatch: m } = require('../api/_lib/notifier');
+  assert.equal(m('Mechaniker (m/w/d)', 'Elektroniker/in - Betriebstechnik'), true);
+  assert.equal(m('Koch m/w/d - JETZT EINSATZBAR', 'Helfer/in - Küche'), true);
+  assert.equal(m('Super Koch m/w/d gesucht', 'Koch/Köchin'), false);
+  assert.equal(m('Mechaniker (m/w/d)', 'Industriemechaniker/in'), false);
+  assert.equal(m('Feinwerkmechaniker', 'Feinmechaniker/in - Feingerätebau'), false);
+  assert.equal(m('Elektroniker (m/w/d)', 'Elektroinstallateur/in'), false);
+  assert.equal(m('Mechaniker', ''), false, 'ohne Beruf keine Warnung');
+});
+
+test('[simuliert] Neue Funde werden mit Zusatzinfos gespeichert; Telegram-Zeile nennt den Lohn', async () => {
+  const w = world(); const s = search();
+  w.ba.jobs[s.id] = [];
+  await w.run([s]);
+  w.ba.jobs[s.id] = [job({ ref: 'P-1', verguetungsangabe: 'STUNDENLOHN', gehaltsspanneVon: 22, gehaltsspanneBis: 26, hauptberuf: 'Elektroniker/in' })];
+  await w.run([s]);
+  const f = JSON.parse(w.funde()['P-1']);
+  assert.equal(f.pay, '22–26 €/Std.'); assert.equal(f.contract, 'unbefristet'); assert.equal(f.workTime, 'Vollzeit');
+  assert.equal(f.profession, 'Elektroniker/in'); assert.equal(f.professionMismatch, true);
+  assert.match(w.sent.at(-1).text, /💶 22–26 €\/Std\./);
+});

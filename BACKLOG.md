@@ -39,7 +39,7 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 - Erwartet: Nachricht mit neuen Stellen und Links (oder keine Nachricht, wenn nichts neu ist; Bericht in der App zeigt „0 neu“).
 - Ausgangsstand „Test 1“ wurde am 11.12.26 07:36 gespeichert (43 passende Stellen).
 
-## Fundkarten kompakter + Zusatzinfos (11.12.26, Vorschau A/B/C gezeigt, Wahl offen)
+## ✅ Fundkarten kompakter + Zusatzinfos – erledigt 11.12.26 (Variante B, Scroll-Schutz + Rückgängig)
 - BA liefert (live geprüft, 300 Stellen): Lohn bei ~45 % (Spanne/fest, Std./Jahr), Vertrag (Befristung in Monaten),
   Vollzeit/Teilzeit, Eintritt ab, Beruf laut BA (weicht oft vom Titel ab), Erstveröffentlichung.
-- Bekannte Lücke: renderCard (manuelle Suche) setzt BA-Texte ungeprüft als HTML ein -> escapen.
+- ✅ renderCard (manuelle Suche) entschärft BA-Texte jetzt (11.12.26).

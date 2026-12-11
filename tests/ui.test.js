@@ -392,8 +392,9 @@ test('[simuliert] UI: Lade-Knöpfe stehen nebeneinander in einer Zeile (320 und 
   for (const w of [320, 412]) {
     await s.page.setViewportSize({ width: w, height: 800 });
     await s.search();
-    const a = await s.page.locator('#btn-load-more').boundingBox(), b = await s.page.locator('#btn-load-all').boundingBox();
-    assert.ok(Math.abs(a.y - b.y) < 2, `${w}px: Knöpfe nicht in einer Zeile`);
+    // beide im selben Moment messen (die Seite scrollt nach der Suche evtl. noch weich)
+    const [a, b] = await s.page.evaluate(() => ['btn-load-more', 'btn-load-all'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; }));
+    assert.ok(Math.abs(a.y - b.y) < 2, `${w}px: Knöpfe nicht in einer Zeile ${JSON.stringify({ a, b })}`);
     assert.ok(a.x + a.width <= w && b.x + b.width <= w, `${w}px: Knopf ragt über den Rand`);
     assert.match(await s.page.locator('#btn-load-all').innerText(), /Alle restlichen laden/);
   }

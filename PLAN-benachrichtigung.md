@@ -63,7 +63,7 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
       - Keine Nachricht, wenn nichts neu ist. Stelle in mehreren Suchen: bei der ersten Suche gemeldet, mit „auch in: …“.
       - BA-Fehler: Suche übersprungen, Merkliste unverändert. Erst speichern, dann senden (keine Doppelmeldungen).
       - Zeitplan (vercel.json crons) und `CRON_SECRET` kommen erst mit Schritt 5.
-   4b offen: Funde-Ansicht (Tabs Neu/Vielleicht/Erledigt/Papierkorb, wischen), Papierkorb 30 Tage.
+   4b ✅ (simuliert + Endpunkt live): Funde-Ansicht (Tabs, wischen, nach Tagen, Highlights zuerst), `api/funde.js`; Papierkorb 30 Tage, Funde 60 Tage. Telegram-Link öffnet `/#funde`.
 5. Nach ausdrücklicher Freigabe: `main`, Zeitplan aktivieren, am nächsten Tag prüfen.
 
 ## Einstellungen, die der Nutzer selbst in Vercel einträgt (nie in Chat, Code oder GitHub)

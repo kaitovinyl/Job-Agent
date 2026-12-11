@@ -1,0 +1,5 @@
+# Nur App (index.html, filters.js) und Server-Funktionen (api/) veröffentlichen.
+# Planung, Backlog, Tests und Arbeitsregeln bleiben im Repo, aber nicht im Netz.
+*.md
+tests
+.claude

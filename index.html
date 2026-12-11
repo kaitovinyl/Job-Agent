@@ -420,6 +420,8 @@
       color: var(--text-secondary); white-space: nowrap; }
     .chip--pay { color: #7ee2a8; border-color: #2f6b4a; }
     .fund__line--warn { color: #f0b35b; }
+    .chip--manual { color: var(--accent-hover); border-color: var(--accent); }
+    .chip--auto { color: var(--text-secondary); }
     .chip--warn { color: #f0b35b; border-color: #6b4f2a; }
     .fund__title::after { content: ' ↗'; font-weight: 400; color: var(--text-muted); }
     .desc-btn { cursor: pointer; font-family: inherit; color: var(--accent-hover); }
@@ -1934,6 +1936,9 @@ function fundCard(f) {
     ...[f.contract, f.workTime, f.start].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`),
   ];
   if (f.pay === undefined) chips.length = 0;   // alte Funde ohne Zusatzinfos
+  // Herkunft vorne: selbst gemerkt oder von der automatischen Suche gefunden
+  chips.unshift(f.manual ? '<span class="chip chip--manual" title="Aus der manuellen Suche gemerkt">🔍 manuell</span>'
+    : '<span class="chip chip--auto" title="Von der automatischen Suche gefunden">🤖 automatisch</span>');
   if (f.temp) chips.push('<span class="chip chip--warn">Zeitarbeit (laut BA)</span>');
   if (f.agency) chips.push('<span class="chip chip--warn">Private Vermittlung (laut BA)</span>');
   chips.push(descButton(f.refnr));

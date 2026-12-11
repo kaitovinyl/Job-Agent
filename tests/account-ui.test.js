@@ -544,8 +544,8 @@ test('[simuliert] Fundkarte: Lohn, Vertrag, Arbeitszeit, Eintritt, Beruf laut BA
   const c2 = await s.page.innerText('.fund[data-ref="D-2"]');
   assert.match(c2, /💶 kein Lohn angegeben/); assert.match(c2, /seit heute online/);
   assert.equal(await s.page.locator('.fund[data-ref="D-2"] .fund__line--warn').count(), 0);
-  // alter Fund: keine Info-Chips (keine leeren/falschen Angaben), nur der Knopf „Anzeigentext“
-  assert.deepEqual(await s.page.$$eval('.fund[data-ref="D-3"] .fund__chips > *', els => els.map(e => e.textContent.trim())), ['📄 Anzeigentext']);
+  // alter Fund: keine Info-Chips (keine leeren/falschen Angaben), nur Herkunft + Knopf „Anzeigentext“
+  assert.deepEqual(await s.page.$$eval('.fund[data-ref="D-3"] .fund__chips > *', els => els.map(e => e.textContent.trim())), ['🤖 automatisch', '📄 Anzeigentext']);
   const icons = await s.page.$$eval('.fund[data-ref="D-1"] .move-btn', bs => bs.map(b => [b.textContent, b.getAttribute('aria-label')]));
   assert.deepEqual(icons, [['🤔', 'Vielleicht'], ['✓', 'Erledigt'], ['🗑', 'Papierkorb']]);
 });
@@ -662,4 +662,14 @@ test('[simuliert] Trefferkarte: Tippen direkt nach dem Scrollen zählt nicht; da
   await s.page.waitForTimeout(450);
   await s.page.click(sel); await s.page.waitForTimeout(300);
   assert.ok(s.calls.some(c => c.path === 'funde' && c.method === 'POST' && c.ref === ref));
+});
+
+test('[simuliert] Fundkarte: Herkunft vorne – „🔍 manuell“ bzw. „🤖 automatisch“ (auch alte Funde)', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'MAN-1', manual: true, searchNames: ['Manuelle Suche'] }, { ...FUNDE[0], refnr: 'AUTO-1' }] });
+  const first = await s.page.$$eval('.fund[data-ref="MAN-1"] .fund__chips > *', els => els.map(e => e.textContent.trim()));
+  assert.equal(first[0], '🔍 manuell');
+  assert.equal(await s.page.locator('.fund[data-ref="AUTO-1"] .chip--manual').count(), 0);
+  const auto = await s.page.$$eval('.fund[data-ref="AUTO-1"] .fund__chips > *', els => els.map(e => e.textContent.trim()));
+  assert.equal(auto[0], '🤖 automatisch');
+  assert.equal(auto.filter(x => /manuell|automatisch/.test(x)).length, 1, 'genau eine Herkunft');
 });

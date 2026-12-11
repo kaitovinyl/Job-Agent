@@ -9,7 +9,7 @@ const { FUND_TTL } = require('./_lib/notifier');
 
 const STATUSES = ['neu', 'vielleicht', 'erledigt', 'papierkorb'];
 const TRASH_TTL = 30 * 24 * 3600;
-const REF_RE = /^[A-Za-z0-9-]{1,60}$/;
+const REF_RE = /^[A-Za-z0-9._-]{1,60}$/;   // BA-Referenznummern enthalten auch Punkte (z. B. 13181-WIR-21902.3-S)
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

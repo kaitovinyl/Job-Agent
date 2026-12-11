@@ -81,3 +81,12 @@ test('[simuliert] Funde: Speicher nicht erreichbar -> 503', async () => {
   setDepsForTests({ redis: { cmd: async () => { throw new Error('down'); }, pipeline: async () => { throw new Error('down'); } }, env: {} });
   assert.equal((await call({ session: 'x'.repeat(40) })).code, 503);
 });
+
+test('[simuliert] Funde: echte BA-Referenznummern mit Punkt lassen sich verschieben (z. B. 13181-WIR-21902.3-S)', async () => {
+  const w = await world();
+  await w.put('1001', [fund('13181-WIR-21902.3-S'), fund('15937-k55805.129962-S')]);
+  for (const ref of ['13181-WIR-21902.3-S', '15937-k55805.129962-S']) {
+    const r = await call({ method: 'PUT', query: { ref }, body: { status: 'papierkorb' }, session: w.s1 });
+    assert.equal(r.code, 200, ref); assert.equal(r.body.fund.status, 'papierkorb');
+  }
+});

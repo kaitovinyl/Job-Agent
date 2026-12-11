@@ -35,6 +35,7 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 - Nichts verschwindet unbemerkt: „N durch Ausschlusswörter ausgeblendet (anzeigen)“. Max. 10 Wörter.
 
 ## ⏰ Erinnerung: Test „neue Stellen melden“ (Nutzer, ab 11.12.26)
+- 11.12.26: Nutzer hat getestet, es gab aber keine neuen Stellen. Meldung mit echten neuen Stellen also noch ungeprüft.
 - Nach ein paar Stunden/am nächsten Tag in der App „Jetzt prüfen & senden“ tippen.
 - Erwartet: Nachricht mit neuen Stellen und Links (oder keine Nachricht, wenn nichts neu ist; Bericht in der App zeigt „0 neu“).
 - Ausgangsstand „Test 1“ wurde am 11.12.26 07:36 gespeichert (43 passende Stellen).
@@ -43,3 +44,13 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 - BA liefert (live geprüft, 300 Stellen): Lohn bei ~45 % (Spanne/fest, Std./Jahr), Vertrag (Befristung in Monaten),
   Vollzeit/Teilzeit, Eintritt ab, Beruf laut BA (weicht oft vom Titel ab), Erstveröffentlichung.
 - ✅ renderCard (manuelle Suche) entschärft BA-Texte jetzt (11.12.26).
+
+## Stellenbeschreibung über BA-Detailabfrage (geprüft 11.12.26, Entscheidung offen)
+- Live geprüft (28 Stellen): `/pc/v4/jobdetails/{base64(refnr)}` liefert immer `stellenangebotsBeschreibung`
+  (600–4200 Zeichen), ca. 1,2 s je Abruf über die Vorschau. v3/v2: 403.
+- Zusätzlich amtliche Kennzeichen `istArbeitnehmerUeberlassung` (Zeitarbeit) und `istPrivateArbeitsvermittlung`
+  statt Firmennamen-Raten.
+- Kosten: 1 Anfrage je Stelle → für Funde (nur neue Stellen) gut machbar, für die manuelle Suche nur auf Antippen.
+- Risiko Ausschlusswörter im Fließtext: deutlich mehr Fehltreffer (z. B. „keine Zeitarbeit“ weiter weg vom Wort).
+- Prüf-Funktion `api/ba-detail.js` liegt vorläufig in der Vorschau; nach Entscheidung entfernen oder ausbauen.
+- ✅ Nebenbefund behoben: Referenznummern können Punkte enthalten; Verschieben solcher Funde schlug fehl.

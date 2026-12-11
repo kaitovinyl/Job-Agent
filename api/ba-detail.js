@@ -9,7 +9,7 @@ const TIMEOUT_MS = 8000;
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method Not Allowed' });
   const ref = String(req.query.ref || '');
-  if (!/^[A-Za-z0-9-]{1,60}$/.test(ref)) return res.status(400).json({ error: 'ref ungültig' });
+  if (!/^[A-Za-z0-9._-]{1,60}$/.test(ref)) return res.status(400).json({ error: 'ref ungültig' });
   const code = Buffer.from(ref).toString('base64');
   const out = { ref };
   for (const v of ['v4', 'v3', 'v2']) {

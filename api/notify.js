@@ -1,6 +1,7 @@
 // Benachrichtigungslauf.
 //   GET  /api/notify        Header "Authorization: Bearer <CRON_SECRET>" (so ruft Vercel Cron auf) -> alle Personen
 //   POST /api/notify        Header "Authorization: Bearer <Sitzung>" -> nur die eigenen Suchen (Knopf in der App)
+//   Zeitplan (vercel.json): 05:00 und 15:00 UTC = 6/16 Uhr Winter, 7/17 Uhr Sommer (Berlin), Start bis 59 Min. später
 //   ?dry=1                  Probelauf: nichts speichern, nichts senden, nur Bericht mit Nachrichtentext
 const { getRedis, getTelegram, getEnv } = require('./_lib/deps');
 const { accounts, bearer, baseUrl, safeEqual } = require('./_lib/accounts');
@@ -23,7 +24,10 @@ module.exports = async function handler(req, res) {
   const token = bearer(req);
   const fetchBA = fetchBAOverride || (s => fetchAllForSearch(s));
   const fetchDet = fetchBAOverride ? fetchDetailOverride : (ref => fetchDetail(ref));
-  const appUrl = (env.APP_URL || baseUrl(req)).replace(/\/+$/, '');
+  // Link in den Nachrichten: feste Adresse der echten Seite (Vercel setzt VERCEL_PROJECT_PRODUCTION_URL selbst),
+  // sonst die aufgerufene Adresse (Vorschau)
+  const prodHost = env.VERCEL_ENV === 'production' && env.VERCEL_PROJECT_PRODUCTION_URL;
+  const appUrl = (env.APP_URL || (prodHost ? `https://${prodHost}` : baseUrl(req))).replace(/\/+$/, '');
 
   try {
     const redis = getRedis();

@@ -37,6 +37,6 @@ Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. 
 - `BACKLOG.md` im Repo pflegen. Beim Anbinden neuer Job-Plattformen die Einträge prüfen und dem Nutzer
   anmerken, wenn eine Plattform etwas anbietet, das dort als offen steht (z. B. Reise-/Rufbereitschaft).
 - **Erinnerungen:** Einträge in `BACKLOG.md` mit ⏰ und „Erinnerung fällig" muss ich dem Nutzer zum genannten Zeitpunkt
-  von mir aus ausdrücklich nennen (aktuell: Datenschutz bei Freunden und Vercel-Bedingungen, vor dem Einladen von
-  Freunden bzw. vor Schritt 5 des Benachrichtigungsplans). Zu Beginn jeder neuen Sitzung `BACKLOG.md` und
+  von mir aus ausdrücklich nennen, aber nur dann – nicht in jeder Antwort wiederholen (aktuell: Datenschutz bei
+  Freunden und Vercel-Bedingungen, erst wenn der Nutzer jemanden einladen/testen lassen will). Zu Beginn jeder neuen Sitzung `BACKLOG.md` und
   `PLAN-benachrichtigung.md` lesen.

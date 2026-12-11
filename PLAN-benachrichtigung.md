@@ -64,7 +64,10 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
       - BA-Fehler: Suche übersprungen, Merkliste unverändert. Erst speichern, dann senden (keine Doppelmeldungen).
       - Zeitplan (vercel.json crons) und `CRON_SECRET` kommen erst mit Schritt 5.
    4b ✅ (simuliert + Endpunkt live): Funde-Ansicht (Tabs, wischen, nach Tagen, Highlights zuerst), `api/funde.js`; Papierkorb 30 Tage, Funde 60 Tage. Telegram-Link öffnet `/#funde`.
-5. Nach ausdrücklicher Freigabe: `main`, Zeitplan aktivieren, am nächsten Tag prüfen.
+5. Freigegeben 11.12.26. Zeitplan in `vercel.json`: 05:00 + 15:00 UTC (Berlin 6/16 Uhr Winter, 7/17 Uhr Sommer;
+   Start bis 59 Min. später). Reihenfolge: (a) Nutzer trägt Bot-Einstellungen + `CRON_SECRET` für Production ein,
+   (b) dann erst `main` (Vercel übernimmt `CRON_SECRET` beim Bauen), (c) Webhook auf die echte Seite umstellen
+   (`/api/telegram-setup?key=…` dort öffnen), (d) am nächsten Tag prüfen. Links in Nachrichten: `VERCEL_PROJECT_PRODUCTION_URL`.
 
 ## Einstellungen, die der Nutzer selbst in Vercel einträgt (nie in Chat, Code oder GitHub)
 `TELEGRAM_WEBHOOK_SECRET` (prüft Aufrufe von Telegram, 16–256 Zeichen A–Z a–z 0–9 _ -), `ADMIN_TELEGRAM_ID` (eigene Telegram-Kennung; Bot nennt sie), `CRON_SECRET` (schützt den Zeitplan-Aufruf, ab Schritt 4),

@@ -29,7 +29,7 @@ async function call({ method = 'GET', query = {}, headers = {} } = {}) {
   await notify({ method, query, headers: { host: 'job-agent.example', ...headers } }, res);
   return out;
 }
-const cron = (q = {}) => call({ query: q, headers: { authorization: `Bearer ${CRON}` } });
+const cron = (q = {}, h = {}) => call({ query: q, headers: { authorization: `Bearer ${CRON}`, ...h } });
 
 test.after(() => { setDepsForTests(null); notify.setFetchBAForTests(null); });
 
@@ -97,6 +97,33 @@ test('[simuliert] Notify: App-Link in Nachrichten zeigt auf APP_URL, sonst auf d
     vertragsdauer: 'UNBEFRISTET', arbeitszeitVollzeit: true, arbeitszeitSchichtNachtWochenende: false, stellenangebotsart: 'ARBEIT' }] : [], total: 1, capped: false }));
   await cron();
   assert.match(w.sent.at(-1).text, /App: https:\/\/job-agent\.example/);
+});
+
+test('[simuliert] Notify: auf der echten Seite (Production) zeigt der Link auf deren feste Adresse, nicht auf die Aufruf-Adresse', async () => {
+  for (const [env, want] of [
+    [{ VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'jobagent-echt.vercel.app' }, /App: https:\/\/jobagent-echt\.vercel\.app\/#funde/],
+    [{ VERCEL_ENV: 'preview', VERCEL_PROJECT_PRODUCTION_URL: 'jobagent-echt.vercel.app' }, /App: https:\/\/job-agent-abc123\.vercel\.app\/#funde/],
+    [{ VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'jobagent-echt.vercel.app', APP_URL: 'https://eigene.example/' }, /App: https:\/\/eigene\.example\/#funde/],
+  ]) {
+    const w = await world({ env: { CRON_SECRET: CRON, ...env } });
+    await cron();
+    notify.setFetchBAForTests(async s => ({ jobs: s.id === w.s1.id ? [{ referenznummer: 'N-1', stellenangebotsTitel: 'Mechaniker', firma: 'F', entfernung: 3,
+      vertragsdauer: 'UNBEFRISTET', arbeitszeitVollzeit: true, arbeitszeitSchichtNachtWochenende: false, stellenangebotsart: 'ARBEIT' }] : [], total: 1, capped: false }));
+    await cron({}, { host: 'job-agent-abc123.vercel.app' });
+    assert.match(w.sent.at(-1).text, want, JSON.stringify(env));
+  }
+});
+
+test('[lokal] Zeitplan (vercel.json): zwei Läufe täglich auf /api/notify, je höchstens 1× pro Tag (Hobby-Tarif)', () => {
+  const cfg = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'vercel.json'), 'utf8'));
+  assert.equal(cfg.crons.length, 2);
+  for (const c of cfg.crons) {
+    assert.equal(c.path, '/api/notify');
+    const [min, hour, dom, mon, dow] = c.schedule.split(' ');
+    assert.ok(/^\d+$/.test(min) && /^\d+$/.test(hour), `genau eine feste Uhrzeit: ${c.schedule}`);
+    assert.deepEqual([dom, mon, dow], ['*', '*', '*']);
+  }
+  assert.notEqual(cfg.crons[0].schedule, cfg.crons[1].schedule);
 });
 
 test('[simuliert] Notify: Speicher nicht erreichbar -> 503', async () => {

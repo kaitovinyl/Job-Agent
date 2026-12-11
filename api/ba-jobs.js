@@ -16,6 +16,7 @@ const ALLOWED_PARAMS = {
   page:    { numeric: true, min: 1, max: 999 }, // BA zählt ab 1; page=0 führt bei der BA zu einem Fehler
   zeitarbeit: { allowed: ['true', 'false'] }, // BA-Facette: nur true/false erlaubt
   angebotsart: { allowed: ['1', '2', '4', '34'] }, // 1=Arbeit, 2=Selbstständigkeit, 4=Ausbildung/Studium, 34=Praktikum/Trainee
+  veroeffentlichtseit: { numeric: true, min: 0, max: 100 }, // Tage seit Veröffentlichung (für den Benachrichtigungsdienst)
 };
 
 module.exports = async function handler(req, res) {

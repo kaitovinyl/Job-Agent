@@ -188,6 +188,14 @@ async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, status
   report.highlights = funde.filter(f => f.hl).length;
   // Nur beim Zeitplan (statusMessage): Lebenszeichen, damit man sieht, dass der Bot läuft
   if (statusMessage && searches.some(s => s.active)) {
+    // Lauf mit neuen Stellen: unten anhängen, welche Suchen nichts Neues hatten (sonst sieht man nicht, ob sie liefen)
+    const lastNew = report.messages.filter(m => m.count).at(-1);
+    if (lastNew) {
+      const withNew = new Set(funde.flatMap(f => f.searchIds));
+      const rest = report.searches.filter(r => (r.status === 'ok' && !withNew.has(r.id)) || r.status === 'pausiert')
+        .map(r => r.status === 'pausiert' ? `• ${escapeHtml(r.name)}: pausiert` : `• ${escapeHtml(r.name)}: ${r.loaded} geprüft, ${r.matched} passend`);
+      if (rest.length) lastNew.text += `\n\nOhne neue Stellen:\n${rest.join('\n')}`;
+    }
     if (report.errors.length) report.messages.push({ text: errorStatusMessage(report, now), status: true });
     else if (!report.messages.length) report.messages.push({ text: quietStatusMessage(report, now), status: true, silent: true });
   }

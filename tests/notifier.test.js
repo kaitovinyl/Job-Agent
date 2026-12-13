@@ -421,3 +421,25 @@ test('[simuliert] Telegram: Lohn ohne „/“ (sonst macht Telegram einen Bot-Be
   assert.doesNotMatch(text.replace(/<[^>]+>/g, '').replace(/https?:\/\/\S+/g, ''), /\/[A-Za-z]/, 'kein „/Wort“ außerhalb von Links');
   assert.equal(f.pay, '20–21 €/Std.');
 });
+
+test('[simuliert] Zeitplan-Lauf mit neuen Stellen: Suchen ohne Neues stehen unten in der Nachricht („Ohne neue Stellen“)', async () => {
+  const w = world();
+  const s1 = search(), s2 = search({ id: 'c'.repeat(16), name: 'Industriemechaniker' }),
+    s3 = search({ id: 'd'.repeat(16), name: 'Dritte' }), p = search({ id: 'b'.repeat(16), name: 'Pausiert', active: false });
+  const shared = job();
+  w.ba.jobs[s1.id] = [job()]; w.ba.jobs[s2.id] = [job(), job()]; w.ba.jobs[s3.id] = [];
+  await w.run([s1, s2, s3, p], { status: true });                // Ausgangsstand
+  const before = w.sent.length;
+  w.ba.jobs[s1.id] = [...w.ba.jobs[s1.id], job()];
+  w.ba.jobs[s3.id] = [shared]; w.ba.jobs[s1.id].push(shared);     // gleiche Stelle in s1 und s3 → s3 hatte etwas Neues
+  await w.run([s1, s2, s3, p], { status: true, now: new Date(T0.getTime() + 3600e3) });
+  const msgs = w.sent.slice(before);
+  assert.equal(msgs.length, 1, 'keine Extra-Nachricht');
+  assert.match(msgs[0].text, /2 neue Stellen/);
+  assert.match(msgs[0].text, /\n\nOhne neue Stellen:\n• Industriemechaniker: 2 geprüft, 2 passend\n• Pausiert: pausiert$/);
+  assert.doesNotMatch(msgs[0].text, /• Dritte/, 'Suche mit gemeldeter (geteilter) Stelle zählt nicht als „ohne“');
+  // App-Knopf (ohne Zeitplan): keine Zusatzzeilen
+  w.ba.jobs[s1.id] = [...w.ba.jobs[s1.id], job()];
+  await w.run([s1, s2, s3, p], { now: new Date(T0.getTime() + 7200e3) });
+  assert.doesNotMatch(w.sent.at(-1).text, /Ohne neue Stellen/);
+});

@@ -16,6 +16,12 @@ let fetchBAOverride = null, fetchDetailOverride = null;
 // Tests: BA-Suche ersetzen; Detailabfrage nur, wenn ausdrücklich mitgegeben (sonst kein Netzzugriff)
 function setFetchBAForTests(f, detail = null) { fetchBAOverride = f; fetchDetailOverride = detail; }
 
+// „Letzter automatischer Lauf“ je Person (zeigt die App an; ohne neue Stellen gibt es sonst kein Lebenszeichen)
+const LASTRUN_TTL = 14 * 24 * 3600;
+function saveLastRun(redis, uid, info) {
+  return redis.cmd('SET', `lastrun:${uid}`, JSON.stringify({ at: Math.floor(Date.now() / 1000), ...info }), 'EX', String(LASTRUN_TTL));
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
@@ -49,9 +55,11 @@ module.exports = async function handler(req, res) {
           if (!user) continue;
           const r = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, user, searches: await store.list(uid), dry, appUrl });
           results.push({ uid, found: r.found, highlights: r.highlights, sent: r.sent, errors: r.errors, searches: r.searches });
+          if (!dry) await saveLastRun(redis, uid, { found: r.found || 0, errors: (r.errors || []).length });
         } catch (e) {
           console.error('Lauf-Fehler', uid, e && e.message);
           results.push({ uid, errors: [String(e && e.message)] });
+          if (!dry) await saveLastRun(redis, uid, { found: 0, errors: 1 }).catch(() => {});
         }
       }
       if (!dry) await redis.cmd('DEL', 'lock:notify');

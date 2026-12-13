@@ -130,3 +130,23 @@ test('[simuliert] Notify: Speicher nicht erreichbar -> 503', async () => {
   setDepsForTests({ redis: { cmd: async () => { throw new Error('down'); }, pipeline: async () => { throw new Error('down'); } }, telegram: {}, env: { CRON_SECRET: CRON } });
   assert.equal((await cron()).code, 503);
 });
+
+test('[simuliert] Notify: Zeitplan-Lauf merkt sich je Person „letzter Lauf“ (Zeit, neue Stellen, Fehler); Probelauf nicht; /api/searches liefert ihn', async () => {
+  const w = await world();
+  await cron({ dry: '1' });
+  assert.equal(await w.redis.cmd('GET', 'lastrun:1001'), null, 'Probelauf speichert nichts');
+  const before = Math.floor(Date.now() / 1000);
+  await cron();
+  const r = JSON.parse(await w.redis.cmd('GET', 'lastrun:1001'));
+  assert.ok(r.at >= before); assert.equal(r.found, 0); assert.equal(r.errors, 0);
+  assert.ok(await w.redis.cmd('GET', 'lastrun:2002'), 'auch für die zweite Person');
+  const searches = require('../api/searches.js');
+  const out = {};
+  await searches({ method: 'GET', query: {}, headers: { authorization: `Bearer ${w.session}` } },
+    { status(c) { out.code = c; return this; }, json(b) { out.body = b; return this; }, setHeader() {} });
+  assert.equal(out.code, 200); assert.deepEqual(out.body.lastRun, r);
+  // BA-Fehler wird als Fehler gezählt
+  notify.setFetchBAForTests(async () => { throw new Error('BA antwortet mit 502'); });
+  await cron();
+  assert.equal(JSON.parse(await w.redis.cmd('GET', 'lastrun:1001')).errors, 1);
+});

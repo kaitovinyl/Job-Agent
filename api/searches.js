@@ -21,7 +21,11 @@ module.exports = async function handler(req, res) {
     const user = await accounts(redis).sessionUser(bearer(req));
     if (!user) return res.status(401).json({ error: 'Nicht angemeldet.' });
     const store = searchStore(redis);
-    if (req.method === 'GET') return res.status(200).json({ searches: await store.list(user.uid), max: MAX_SEARCHES });
+    if (req.method === 'GET') {
+      let lastRun = null;   // letzter automatischer Lauf (Zeitplan), gespeichert von /api/notify
+      try { lastRun = JSON.parse(await redis.cmd('GET', `lastrun:${user.uid}`) || 'null'); } catch { lastRun = null; }
+      return res.status(200).json({ searches: await store.list(user.uid), max: MAX_SEARCHES, lastRun });
+    }
     if (req.method === 'POST') return res.status(201).json({ search: await store.create(user.uid, body) });
     if (req.method === 'PUT') {
       const s = await store.update(user.uid, id, body || {});

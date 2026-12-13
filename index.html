@@ -1714,6 +1714,13 @@ const sessionStore = {
 let account = null;          // { uid, name, isAdmin } oder null
 let autoSearches = [];
 let autoMax = 3;
+let autoLastRun = null;      // { at, found, errors } des letzten Zeitplan-Laufs
+function lastRunText(r) {
+  if (!r || !r.at) return 'Noch kein automatischer Lauf.';
+  const when = new Date(r.at * 1000).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const what = r.errors ? `${r.errors} Fehler – Details per „Probelauf“` : (r.found ? `${r.found} neue Stelle${r.found === 1 ? '' : 'n'}` : 'keine neuen Stellen');
+  return `Letzter automatischer Lauf: ${when} Uhr, ${what}.`;
+}
 let editingId = null;        // ID der Suche, die gerade bearbeitet wird
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1769,7 +1776,8 @@ function filterLabels(f) {
 
 function renderAutoList() {
   $id('auto-count').textContent = autoSearches.length;
-  $id('auto-sub').textContent = `${autoSearches.length} von ${autoMax} – Versand 2× täglich startet erst nach Freigabe. Bis dahin unten von Hand prüfen.`;
+  $id('auto-sub').textContent = `${autoSearches.length} von ${autoMax} – automatisch 2× täglich, ca. 6 und 16 Uhr (Sommerzeit 7 und 17 Uhr), ` +
+    `Start bis zu 1 Std. später. ${lastRunText(autoLastRun)}`;
   $id('auto-list').innerHTML = autoSearches.length === 0
     ? '<p class="auto-item__line">Noch keine. Stell oben eine Suche mit Filtern ein und tippe auf „Als automatische Suche speichern".</p>'
     : autoSearches.map(s => `
@@ -1792,7 +1800,7 @@ function renderAutoList() {
 async function loadAutoSearches() {
   try {
     const j = await apiCall('/api/searches');
-    autoSearches = j.searches; autoMax = j.max || 3;
+    autoSearches = j.searches; autoMax = j.max || 3; autoLastRun = j.lastRun || null;
     $id('auto-msg').textContent = '';
   } catch (e) {
     $id('auto-msg').textContent = e.message; $id('auto-msg').className = 'form-msg error';

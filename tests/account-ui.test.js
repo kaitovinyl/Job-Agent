@@ -61,7 +61,7 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
     const call = { path: 'searches', method: req.method(), id: u.searchParams.get('id'), auth: req.headers().authorization || null, body: req.postData() ? JSON.parse(req.postData()) : null };
     s.calls.push(call);
     if (call.auth !== 'Bearer ' + SESSION) return json(route, 401, { error: 'Nicht angemeldet.' });
-    if (call.method === 'GET') return json(route, 200, { searches: s.searches, max: 3 });
+    if (call.method === 'GET') return json(route, 200, { searches: s.searches, max: 3, lastRun: s.lastRun || null });
     if (call.method === 'POST') {
       const b = call.body; const n = sample({ id: 'ffffffffffffff01', name: b.name || `${b.query} – ${b.location}`, query: b.query, location: b.location,
         radius: b.radius, filters: b.filters, wishWords: String(b.wishWords).split(',').map(x => x.trim()).filter(Boolean) });
@@ -726,4 +726,19 @@ test('[simuliert] Anzeigentext: Ausschlusswörter farbig markiert, verneinte dur
   const ref = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
   await s.page.click(`${resultCard(ref)} button[data-desc]`); await s.page.waitForTimeout(300);
   assert.deepEqual(await s.page.$$eval(`${resultCard(ref)} .desc mark`, ms => ms.map(m => m.textContent)), ['Wartung']);
+});
+
+
+test('[simuliert] Automatische Suchen: Zeitplan-Hinweis und „Letzter automatischer Lauf“ (Zeit Berlin, Ergebnis, Fehler)', { skip }, async t => {
+  const s = await session(t, { searches: [sample()] });
+  await s.openAuto();
+  assert.match(await s.page.innerText('#auto-sub'), /automatisch 2× täglich, ca\. 6 und 16 Uhr/);
+  assert.match(await s.page.innerText('#auto-sub'), /Noch kein automatischer Lauf\./);
+  assert.doesNotMatch(await s.page.innerText('#auto-sub'), /erst nach Freigabe/);
+  s.lastRun = { at: Date.UTC(2026, 11, 13, 15, 7) / 1000, found: 3, errors: 0 };
+  await s.page.reload(); await s.page.waitForTimeout(400); await s.openAuto();
+  assert.match(await s.page.innerText('#auto-sub'), /Letzter automatischer Lauf: 13\.12\., 16:07 Uhr, 3 neue Stellen\./);
+  s.lastRun = { at: Date.UTC(2026, 11, 13, 5, 30) / 1000, found: 0, errors: 2 };
+  await s.page.reload(); await s.page.waitForTimeout(400); await s.openAuto();
+  assert.match(await s.page.innerText('#auto-sub'), /06:30 Uhr, 2 Fehler/);
 });

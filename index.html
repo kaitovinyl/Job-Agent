@@ -1756,16 +1756,16 @@ function currentSearchInput() {
 
 function filterLabels(f) {
   const l = [];
-  if (f.contract === 'permanent') l.push('nur unbefristet');
-  if (f.contract === 'fixed_term') l.push('nur befristet');
-  if (f.fullTime && !f.partTime) l.push('nur Vollzeit');
-  if (!f.fullTime && f.partTime) l.push('nur Teilzeit');
-  if (!f.showShift) l.push('ohne Schicht/Nacht/Wochenende');
+  if (f.contract === 'permanent') l.push('unbefristet');
+  if (f.contract === 'fixed_term') l.push('befristet');
+  if (f.fullTime && !f.partTime) l.push('Vollzeit');
+  if (!f.fullTime && f.partTime) l.push('Teilzeit');
+  if (!f.showShift) l.push('ohne Schicht/Nacht/WE');
   if (f.hideTemp) l.push('ohne Zeitarbeit');
-  if (f.hideRecruiter) l.push('ohne Personalvermittlung');
-  if (f.hideTraining) l.push('ohne Ausbildung/Praktika');
+  if (f.hideRecruiter) l.push('ohne Vermittlung');
+  if (f.hideTraining) l.push('ohne Ausbildung');
   if (f.strictQuery) l.push('Suchwort streng');
-  if ((f.excludeWords || []).length) l.push('ohne Wörter: ' + f.excludeWords.join(', '));
+  if ((f.excludeWords || []).length) l.push('🚫 ' + f.excludeWords.join(', '));
   return l;
 }
 

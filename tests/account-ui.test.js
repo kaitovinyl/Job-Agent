@@ -194,7 +194,7 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   });
   assert.equal(await s.visible('#save-panel'), false);
   const list = await s.page.innerText('#auto-list');
-  assert.match(list, /Elektro Ulm/); assert.match(list, /nur unbefristet/); assert.match(list, /nur Vollzeit/); assert.match(list, /SPS, KNX/); assert.match(list, /ohne Wörter: Vertrieb, Lager\*/);
+  assert.match(list, /Elektro Ulm/); assert.match(list, /unbefristet/); assert.match(list, /Vollzeit/); assert.match(list, /SPS, KNX/); assert.match(list, /🚫 Vertrieb, Lager\*/);
   assert.equal(await s.page.innerText('#auto-count'), '1/3');
 });
 
@@ -526,7 +526,7 @@ test('[simuliert] Tippen: kein rechteckiges Aufblinken (tap-highlight transparen
 test('[simuliert] Bearbeiten lädt auch die Ausschlusswörter ins Feld; Liste zeigt sie an', { skip }, async t => {
   const s = await session(t, { searches: [sample({ filters: { ...sample().filters, excludeWords: ['Vertrieb', 'Lager*'] } })] });
   await s.openAuto();
-  assert.match(await s.page.innerText('#auto-list'), /ohne Wörter: Vertrieb, Lager\*/);
+  assert.match(await s.page.innerText('#auto-list'), /🚫 Vertrieb, Lager\*/);
   await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(300);
   assert.equal(await s.page.inputValue('#exclude-words'), 'Vertrieb, Lager*');
 });
@@ -775,7 +775,7 @@ test('[simuliert] Kopf ohne Werbezeile; Automatische Suchen: Filter als einzelne
   assert.doesNotMatch(await s.page.innerText('header'), /wirklich zu dir passen/);
   await s.openAuto();
   const items = s.page.locator('.auto-item');
-  assert.deepEqual(await items.nth(0).locator('.auto-item__chips .chip').allInnerTexts(), ['● aktiv', 'nur unbefristet', 'nur Vollzeit', 'ohne Zeitarbeit', 'ohne Ausbildung/Praktika']);
+  assert.deepEqual(await items.nth(0).locator('.auto-item__chips .chip').allInnerTexts(), ['● aktiv', 'unbefristet', 'Vollzeit', 'ohne Zeitarbeit', 'ohne Ausbildung']);
   assert.match(await items.nth(0).innerText(), /⭐ Wunschwörter: SPS, Hydraulik/);
   assert.match(await items.nth(0).innerText(), /🔍 Mechatroniker · Augsburg · 50 km/);
   assert.deepEqual(await items.nth(1).locator('.auto-item__chips .chip').allInnerTexts(), ['● aktiv', 'keine Filter']);

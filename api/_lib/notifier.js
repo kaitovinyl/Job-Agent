@@ -66,7 +66,7 @@ function buildMessage(search, funde, { appUrl, now, otherNames = {} }) {
   for (const f of shown) {
     const km = typeof f.distanceKm === 'number' ? ` · ${f.distanceKm} km` : '';
     lines.push(`${f.hl ? '⭐ ' : ''}<b><a href="${escapeHtml(f.link)}">${escapeHtml(String(f.title).slice(0, 120))}</a></b>`);
-    lines.push(`${escapeHtml(String(f.company).slice(0, 80))} · ${escapeHtml(f.location)}${km}${f.pay ? ` · 💶 ${escapeHtml(f.pay)}` : ''}`);
+    lines.push(`${escapeHtml(String(f.company).slice(0, 80))} · ${escapeHtml(f.location)}${km}${f.pay ? ` · 💶 ${escapeHtml(tgPay(f.pay))}` : ''}`);
     const extra = [];
     if (f.highlights.length) extra.push(f.highlights.map(h => HL_LABEL[h]).join(' · ') + (f.wishHits.length ? ` (${escapeHtml(f.wishHits.join(', '))})` : ''));
     if (otherNames[f.refnr]) extra.push(`auch in: ${escapeHtml(otherNames[f.refnr].join(', '))}`);
@@ -84,6 +84,9 @@ function baselineMessage(search, count, changed) {
                        : `✅ <b>${escapeHtml(search.name)}</b>: Ausgangsstand gespeichert`;
   return `${head} (${count} passende Stelle${count === 1 ? '' : 'n'} der letzten ${DAYS} Tage).\nAb jetzt melde ich nur neue Stellen.`;
 }
+
+// Telegram macht aus „/Std“ einen antippbaren Bot-Befehl → in Nachrichten „pro Std.“ statt „/Std.“
+const tgPay = p => String(p).replace(/€\//g, '€ pro ');
 
 // Lebenszeichen nach jedem Zeitplan-Lauf: still (ohne Ton), wenn nichts Neues; mit Ton, wenn etwas schiefging.
 function quietStatusMessage(report, now) {

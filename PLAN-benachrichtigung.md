@@ -69,6 +69,7 @@ Suchen und Filter sollen in der App ohne Hilfe änderbar sein. Die manuelle Such
    (b) dann erst `main` (Vercel übernimmt `CRON_SECRET` beim Bauen), (c) Webhook auf die echte Seite umstellen
    (`/api/telegram-setup?key=…` dort öffnen), (d) am nächsten Tag prüfen. Links in Nachrichten: `VERCEL_PROJECT_PRODUCTION_URL`.
    13.12.26: (a) erledigt, (b) `main` = 31345fe, Production gebaut. App zeigt „Letzter automatischer Lauf“ (`lastrun:<uid>`).
+   Production-Adresse: https://job-agent-two-nu.vercel.app. Erster automatischer Lauf 13.12.26 16:19 hat eine echte neue Stelle gemeldet.
 
 ## Einstellungen, die der Nutzer selbst in Vercel einträgt (nie in Chat, Code oder GitHub)
 `TELEGRAM_WEBHOOK_SECRET` (prüft Aufrufe von Telegram, 16–256 Zeichen A–Z a–z 0–9 _ -), `ADMIN_TELEGRAM_ID` (eigene Telegram-Kennung; Bot nennt sie), `CRON_SECRET` (schützt den Zeitplan-Aufruf, ab Schritt 4),

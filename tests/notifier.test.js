@@ -317,7 +317,7 @@ test('[simuliert] Neue Funde werden mit Zusatzinfos gespeichert; Telegram-Zeile 
   const f = JSON.parse(w.funde()['P-1']);
   assert.equal(f.pay, '22–26 €/Std.'); assert.equal(f.contract, 'unbefristet'); assert.equal(f.workTime, 'Vollzeit');
   assert.equal(f.profession, 'Elektroniker/in'); assert.equal(f.professionMismatch, true);
-  assert.match(w.sent.at(-1).text, /💶 22–26 €\/Std\./);
+  assert.match(w.sent.at(-1).text, /💶 22–26 € pro Std\./);
 });
 
 
@@ -410,4 +410,14 @@ test('[simuliert] Lebenszeichen: Fehler kommen MIT Ton (auch neben Fund-Nachrich
   const w2 = world(); const off = search({ active: false });
   await w2.run([off], { status: true });
   assert.equal(w2.sent.length, 0);
+});
+
+
+test('[simuliert] Telegram: Lohn ohne „/“ (sonst macht Telegram einen Bot-Befehl daraus), App-Text bleibt „€/Std.“', () => {
+  const f = { refnr: 'P-1', title: 'T', company: 'F', location: 'O', distanceKm: 3, link: 'https://x', highlights: [], wishHits: [], hl: false,
+    pay: '20–21 €/Std.' };
+  const text = buildMessage(search(), [f, { ...f, refnr: 'P-2', pay: '48.000 €/Jahr' }, { ...f, refnr: 'P-3', pay: '3.000 €/Monat' }], { appUrl: 'https://a', now: T0 });
+  assert.match(text, /💶 20–21 € pro Std\./); assert.match(text, /48\.000 € pro Jahr/); assert.match(text, /3\.000 € pro Monat/);
+  assert.doesNotMatch(text.replace(/<[^>]+>/g, '').replace(/https?:\/\/\S+/g, ''), /\/[A-Za-z]/, 'kein „/Wort“ außerhalb von Links');
+  assert.equal(f.pay, '20–21 €/Std.');
 });

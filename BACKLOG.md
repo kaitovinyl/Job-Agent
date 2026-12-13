@@ -36,7 +36,9 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 - 13.12.26: „nur diese anzeigen“ zeigt gezielt nur die Ausgeblendeten (Wort markiert); im Anzeigentext werden
   Ausschlusswörter farbig markiert, verneinte grau durchgestrichen, mit Anzahl (blenden dort nicht aus).
 
-## ⏰ Erinnerung: Test „neue Stellen melden“ (Nutzer, ab 11.12.26)
+## ✅ Test „neue Stellen melden“ – erledigt 13.12.26
+- 13.12.26 16:19 (automatischer Lauf, Production): echte neue Stelle bei „Test 1“ gemeldet, Link auf
+  https://job-agent-two-nu.vercel.app/#funde. Dabei gefunden: „/Std.“ war in Telegram ein antippbarer Bot-Befehl → jetzt „€ pro Std.“.
 - 11.12.26: Nutzer hat getestet, es gab aber keine neuen Stellen. Meldung mit echten neuen Stellen also noch ungeprüft.
 - Nach ein paar Stunden/am nächsten Tag in der App „Jetzt prüfen & senden“ tippen.
 - Erwartet: Nachricht mit neuen Stellen und Links (oder keine Nachricht, wenn nichts neu ist; Bericht in der App zeigt „0 neu“).

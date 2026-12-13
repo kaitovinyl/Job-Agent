@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
   <title>Job-Agent</title>
-  <meta name="description" content="Nur die Stellen, die wirklich zu dir passen. Persönliche Job-Suche für technische Fachkräfte." />
+  <meta name="description" content="Persönliche Job-Suche für technische Fachkräfte." />
   <meta name="theme-color" content="#0a0a12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -88,7 +88,6 @@
     }
     .header__icon svg { width: 20px; height: 20px; fill: #fff; }
     .header__title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
-    .header__subtitle { font-size: .875rem; color: var(--text-secondary); margin-top: 2px; }
 
     /* ====================================================
      * SUCHKARTE
@@ -448,7 +447,13 @@
     .funde-empty { font-size: .8125rem; color: var(--text-muted); padding: var(--space-lg) var(--box-pad); text-align: center; }
     .auto-chev { color: var(--text-muted); transition: transform .2s; }
     .auto-card[open] .auto-chev { transform: rotate(180deg); }
-    .auto-card .sub { font-size: .8125rem; color: var(--text-muted); margin: var(--space-sm) 0 var(--space-md); }
+    .auto-info { display: grid; gap: 6px; margin: var(--space-sm) 0 var(--space-md); padding: 10px 12px; border-radius: var(--radius-md);
+      background: var(--bg-surface); border: 1px solid var(--border); font-size: .8125rem; color: var(--text-secondary); }
+    .auto-info__row { display: grid; grid-template-columns: 1.4em 1fr; gap: 6px; align-items: start; }
+    .auto-info__row b { color: var(--text-primary); font-weight: 600; }
+    .auto-info small { display: block; font-size: .75rem; color: var(--text-muted); margin-top: 1px; }
+    .auto-item__chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .auto-item__chips .chip { white-space: normal; overflow-wrap: anywhere; }
     .auto-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md);
       margin-bottom: var(--space-sm); background: var(--bg-surface); }
     .auto-item__head { display: flex; justify-content: space-between; gap: var(--space-sm); align-items: baseline; }
@@ -487,7 +492,6 @@
       </div>
       <span class="header__title">Job-Agent</span>
     </div>
-    <p class="header__subtitle">Nur die Stellen, die wirklich zu dir passen.</p>
     <details class="account-menu" id="account-bar" hidden>
       <summary aria-label="Konto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z"/></svg></summary>
       <div class="account-pop">
@@ -524,8 +528,8 @@
 
   <!-- ========== AUTOMATISCHE SUCHEN (oben, einklappbar) ========== -->
   <details class="search-card auto-card" id="auto-card" hidden>
-    <summary><span>Automatische Suchen (<span id="auto-count">0</span>)</span><span class="auto-chev" aria-hidden="true">▾</span></summary>
-    <p class="sub" id="auto-sub"></p>
+    <summary><span>Automatische Suchen (<span id="auto-count">0/3</span>)</span><span class="auto-chev" aria-hidden="true">▾</span></summary>
+    <div class="auto-info" id="auto-sub"></div>
     <div id="auto-list"></div>
     <div class="row-btns run-btns">
       <button class="btn-secondary" id="btn-dry" type="button">Probelauf (ohne Nachricht)</button>
@@ -1707,11 +1711,11 @@ let account = null;          // { uid, name, isAdmin } oder null
 let autoSearches = [];
 let autoMax = 3;
 let autoLastRun = null;      // { at, found, errors } des letzten Zeitplan-Laufs
-function lastRunText(r) {
-  if (!r || !r.at) return 'Noch kein automatischer Lauf.';
+function lastRunInfo(r) {
+  if (!r || !r.at) return { icon: '⏳', text: 'Noch kein automatischer Lauf' };
   const when = new Date(r.at * 1000).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const what = r.errors ? `${r.errors} Fehler – Details per „Probelauf“` : (r.found ? `${r.found} neue Stelle${r.found === 1 ? '' : 'n'}` : 'keine neuen Stellen');
-  return `Letzter automatischer Lauf: ${when} Uhr, ${what}.`;
+  return { icon: r.errors ? '⚠️' : '✅', text: `Letzter Lauf: ${when} Uhr · ${what}` };
 }
 let editingId = null;        // ID der Suche, die gerade bearbeitet wird
 
@@ -1763,13 +1767,16 @@ function filterLabels(f) {
   if (f.hideTraining) l.push('ohne Ausbildung/Praktika');
   if (f.strictQuery) l.push('Suchwort streng');
   if ((f.excludeWords || []).length) l.push('ohne Wörter: ' + f.excludeWords.join(', '));
-  return l.length ? l.join(', ') : 'keine Filter';
+  return l;
 }
 
 function renderAutoList() {
-  $id('auto-count').textContent = autoSearches.length;
-  $id('auto-sub').textContent = `${autoSearches.length} von ${autoMax} – automatisch 2× täglich, ca. 6 und 16 Uhr (Sommerzeit 7 und 17 Uhr), ` +
-    `Start bis zu 1 Std. später. ${lastRunText(autoLastRun)}`;
+  $id('auto-count').textContent = `${autoSearches.length}/${autoMax}`;
+  const last = lastRunInfo(autoLastRun);
+  $id('auto-sub').innerHTML = `
+    <div class="auto-info__row"><span aria-hidden="true">🕖</span><div><b>2× täglich</b>, ca. 6 und 16 Uhr
+      <small>Sommerzeit 7 und 17 Uhr · Start bis zu 1 Std. später</small></div></div>
+    <div class="auto-info__row"><span aria-hidden="true">${last.icon}</span><div>${esc(last.text)}</div></div>`;
   $id('auto-list').innerHTML = autoSearches.length === 0
     ? '<p class="auto-item__line">Noch keine. Stell oben eine Suche mit Filtern ein und tippe auf „Als automatische Suche speichern".</p>'
     : autoSearches.map(s => `
@@ -1778,9 +1785,9 @@ function renderAutoList() {
           <span class="auto-item__name">${esc(s.name)}</span>
           <span class="auto-item__status${s.active ? '' : ' paused'}">${s.active ? '● aktiv' : '❚❚ pausiert'}</span>
         </div>
-        <div class="auto-item__line">${esc(s.query)} · ${esc(s.location)} · ${esc(s.radius)} km</div>
-        <div class="auto-item__line">Filter: ${esc(filterLabels(s.filters))}</div>
-        <div class="auto-item__line">Wunschwörter: ${s.wishWords.length ? esc(s.wishWords.join(', ')) : '–'}</div>
+        <div class="auto-item__line">🔍 ${esc(s.query)} · ${esc(s.location)} · ${esc(s.radius)} km</div>
+        <div class="auto-item__chips">${(filterLabels(s.filters).length ? filterLabels(s.filters) : ['keine Filter']).map(l => `<span class="chip">${esc(l)}</span>`).join('')}</div>
+        ${s.wishWords.length ? `<div class="auto-item__line">⭐ Wunschwörter: ${esc(s.wishWords.join(', '))}</div>` : ''}
         <div class="row-btns">
           <button class="btn-secondary" data-act="edit" type="button">Bearbeiten</button>
           <button class="btn-secondary" data-act="toggle" type="button">${s.active ? 'Pausieren' : 'Fortsetzen'}</button>

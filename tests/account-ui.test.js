@@ -195,7 +195,7 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   assert.equal(await s.visible('#save-panel'), false);
   const list = await s.page.innerText('#auto-list');
   assert.match(list, /Elektro Ulm/); assert.match(list, /nur unbefristet/); assert.match(list, /nur Vollzeit/); assert.match(list, /SPS, KNX/); assert.match(list, /ohne Wörter: Vertrieb, Lager\*/);
-  assert.match(await s.page.innerText('#auto-sub'), /1 von 3/);
+  assert.equal(await s.page.innerText('#auto-count'), '1/3');
 });
 
 test('[simuliert] Übergabe: Fehler vom Server (z. B. Grenze erreicht) wird im Speicher-Feld angezeigt', { skip }, async t => {
@@ -269,7 +269,7 @@ test('[simuliert] Pausieren/Fortsetzen und Löschen (mit Rückfrage)', { skip },
   s.confirm = true;
   await s.page.click('.auto-item [data-act="delete"]'); await s.page.waitForTimeout(300);
   assert.ok(s.calls.some(c => c.method === 'DELETE' && c.id === 'a1b2c3d4e5f60718'));
-  assert.match(await s.page.innerText('#auto-sub'), /0 von 3/);
+  assert.equal(await s.page.innerText('#auto-count'), '0/3');
 });
 
 test('[simuliert] Gespeicherte Texte werden nicht als HTML ausgeführt', { skip }, async t => {
@@ -306,7 +306,7 @@ test('[simuliert] Liste „Automatische Suchen“ steht oben über der Suche, st
   }));
   assert.ok(pos.auto < pos.search, 'Liste muss über der Suchmaske stehen');
   assert.equal(pos.open, false, 'startet eingeklappt');
-  assert.match(await s.page.innerText('#auto-card summary'), /Automatische Suchen \(2\)/);
+  assert.match(await s.page.innerText('#auto-card summary'), /Automatische Suchen \(2\/3\)/);
   assert.equal(await s.visible('.auto-item'), false);
   await s.openAuto();
   assert.equal(await s.visible('.auto-item'), true);
@@ -321,7 +321,7 @@ test('[simuliert] Nach dem Speichern ist die Liste aufgeklappt und zeigt die neu
   await s.page.click('#sv-ok'); await s.page.waitForTimeout(400);
   assert.equal(await s.page.evaluate(() => document.getElementById('auto-card').open), true);
   assert.equal(await s.visible('.auto-item'), true);
-  assert.match(await s.page.innerText('#auto-card summary'), /\(1\)/);
+  assert.match(await s.page.innerText('#auto-card summary'), /\(1\/3\)/);
 });
 
 test('[simuliert] Probelauf-Knopf: POST /api/notify?dry=1 mit Sitzung, Bericht und Nachrichtentext werden angezeigt (als Text)', { skip }, async t => {
@@ -733,15 +733,16 @@ test('[simuliert] Anzeigentext: Ausschlusswörter farbig markiert, verneinte dur
 test('[simuliert] Automatische Suchen: Zeitplan-Hinweis und „Letzter automatischer Lauf“ (Zeit Berlin, Ergebnis, Fehler)', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
   await s.openAuto();
-  assert.match(await s.page.innerText('#auto-sub'), /automatisch 2× täglich, ca\. 6 und 16 Uhr/);
-  assert.match(await s.page.innerText('#auto-sub'), /Noch kein automatischer Lauf\./);
+  assert.match(await s.page.innerText('#auto-sub'), /2× täglich, ca\. 6 und 16 Uhr\s+Sommerzeit 7 und 17 Uhr · Start bis zu 1 Std\. später/);
+  assert.match(await s.page.innerText('#auto-sub'), /⏳\s*Noch kein automatischer Lauf/);
+  assert.doesNotMatch(await s.page.innerText('#auto-sub'), /von 3/);
   assert.doesNotMatch(await s.page.innerText('#auto-sub'), /erst nach Freigabe/);
   s.lastRun = { at: Date.UTC(2026, 11, 13, 15, 7) / 1000, found: 3, errors: 0 };
   await s.page.reload(); await s.page.waitForTimeout(400); await s.openAuto();
-  assert.match(await s.page.innerText('#auto-sub'), /Letzter automatischer Lauf: 13\.12\., 16:07 Uhr, 3 neue Stellen\./);
+  assert.match(await s.page.innerText('#auto-sub'), /✅\s*Letzter Lauf: 13\.12\., 16:07 Uhr · 3 neue Stellen/);
   s.lastRun = { at: Date.UTC(2026, 11, 13, 5, 30) / 1000, found: 0, errors: 2 };
   await s.page.reload(); await s.page.waitForTimeout(400); await s.openAuto();
-  assert.match(await s.page.innerText('#auto-sub'), /06:30 Uhr, 2 Fehler/);
+  assert.match(await s.page.innerText('#auto-sub'), /⚠️\s*Letzter Lauf: 13\.12\., 06:30 Uhr · 2 Fehler/);
 });
 
 
@@ -766,4 +767,17 @@ test('[simuliert] Schicht-Schalter steht unter „Ausblenden“ (AN = ausblenden
   await s.page.click('[data-toggle="hideShift"] .toggle-item__label');
   await s.page.click('#btn-reset'); await s.page.waitForTimeout(300);
   assert.equal(await s.page.isChecked('#t-hideShift'), true);
+});
+
+test('[simuliert] Kopf ohne Werbezeile; Automatische Suchen: Filter als einzelne Chips, Wunschwörter nur wenn vorhanden', { skip }, async t => {
+  const s = await session(t, { searches: [sample(), sample({ id: 'b'.repeat(16), name: 'Ohne', wishWords: [],
+    filters: { contract: 'any', fullTime: true, partTime: true, showShift: true, hideTemp: false, hideRecruiter: false, hideTraining: false, strictQuery: false } })] });
+  assert.doesNotMatch(await s.page.innerText('header'), /wirklich zu dir passen/);
+  await s.openAuto();
+  const items = s.page.locator('.auto-item');
+  assert.deepEqual(await items.nth(0).locator('.auto-item__chips .chip').allInnerTexts(), ['nur unbefristet', 'nur Vollzeit', 'ohne Zeitarbeit', 'ohne Ausbildung/Praktika']);
+  assert.match(await items.nth(0).innerText(), /⭐ Wunschwörter: SPS, Hydraulik/);
+  assert.match(await items.nth(0).innerText(), /🔍 Mechatroniker · Augsburg · 50 km/);
+  assert.deepEqual(await items.nth(1).locator('.auto-item__chips .chip').allInnerTexts(), ['keine Filter']);
+  assert.doesNotMatch(await items.nth(1).innerText(), /Wunschwörter/);
 });

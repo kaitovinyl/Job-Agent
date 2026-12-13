@@ -85,8 +85,22 @@ function baselineMessage(search, count, changed) {
   return `${head} (${count} passende Stelle${count === 1 ? '' : 'n'} der letzten ${DAYS} Tage).\nAb jetzt melde ich nur neue Stellen.`;
 }
 
+// Lebenszeichen nach jedem Zeitplan-Lauf: still (ohne Ton), wenn nichts Neues; mit Ton, wenn etwas schiefging.
+function quietStatusMessage(report, now) {
+  const lines = [`✅ Automatischer Lauf ${berlinStamp(now)}: keine neuen Stellen.`];
+  for (const r of report.searches) {
+    if (r.status === 'pausiert') lines.push(`• ${escapeHtml(r.name)}: pausiert`);
+    else lines.push(`• ${escapeHtml(r.name)}: ${r.loaded} geprüft, ${r.matched} passend`);
+  }
+  return lines.join('\n');
+}
+function errorStatusMessage(report, now) {
+  return [`⚠️ Automatischer Lauf ${berlinStamp(now)}: Problem`, ...report.errors.map(e => `• ${escapeHtml(e)}`),
+    'Ich versuche es beim nächsten Lauf erneut. Neue Stellen gehen dabei nicht verloren.'].join('\n');
+}
+
 // Ein Lauf für eine Person. dry=true: nichts speichern, nichts senden, nur Bericht.
-async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, user, searches, now = new Date(), dry = false, appUrl = '', sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, statusMessage = false, user, searches, now = new Date(), dry = false, appUrl = '', sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   const nowSec = Math.floor(now.getTime() / 1000);
   const today = berlinDate(now);
   const report = { uid: user.uid, dry, searches: [], messages: [], errors: [] };
@@ -169,6 +183,11 @@ async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, user, 
   }
   report.found = funde.length;
   report.highlights = funde.filter(f => f.hl).length;
+  // Nur beim Zeitplan (statusMessage): Lebenszeichen, damit man sieht, dass der Bot läuft
+  if (statusMessage && searches.some(s => s.active)) {
+    if (report.errors.length) report.messages.push({ text: errorStatusMessage(report, now), status: true });
+    else if (!report.messages.length) report.messages.push({ text: quietStatusMessage(report, now), status: true, silent: true });
+  }
   if (dry) return report;
 
   // Anzeigentext + amtliche Kennzeichen (Zeitarbeit, private Vermittlung) holen. Fehler sind kein Abbruchgrund:
@@ -198,7 +217,7 @@ async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, user, 
   report.sent = 0;
   for (let i = 0; i < report.messages.length; i++) {
     if (i > 0) await sleep(1100);   // Telegram: höchstens ca. 1 Nachricht pro Sekunde je Chat
-    try { await telegram.send(user.uid, report.messages[i].text); report.sent++; } catch (e) {
+    try { await telegram.send(user.uid, report.messages[i].text, { silent: !!report.messages[i].silent }); report.sent++; } catch (e) {
       report.errors.push(`Telegram: ${e.message}`);
       if (e.code === 403) break;   // Bot blockiert -> weitere Versuche sinnlos
     }

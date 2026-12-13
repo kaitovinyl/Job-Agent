@@ -18,8 +18,10 @@ function createTelegram({ token, fetchImpl = (...a) => fetch(...a) }) {
   }
   return {
     // text ist HTML (Telegram parse_mode HTML); variable Teile vorher mit escapeHtml behandeln
-    send: (chatId, text) => call('sendMessage', {
+    // silent: Nachricht kommt ohne Ton/Vibration an (Telegram disable_notification)
+    send: (chatId, text, { silent = false } = {}) => call('sendMessage', {
       chat_id: chatId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true },
+      ...(silent ? { disable_notification: true } : {}),
     }),
     getMe: () => call('getMe'),
     setWebhook: (url, secret) => call('setWebhook', { url, secret_token: secret, allowed_updates: ['message'] }),

@@ -53,7 +53,7 @@ module.exports = async function handler(req, res) {
         try {
           const user = await acc.getUser(uid);
           if (!user) continue;
-          const r = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, user, searches: await store.list(uid), dry, appUrl });
+          const r = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, statusMessage: true, user, searches: await store.list(uid), dry, appUrl });
           results.push({ uid, found: r.found, highlights: r.highlights, sent: r.sent, errors: r.errors, searches: r.searches });
           if (!dry) await saveLastRun(redis, uid, { found: r.found || 0, errors: (r.errors || []).length });
         } catch (e) {

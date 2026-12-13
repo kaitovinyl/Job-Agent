@@ -33,8 +33,12 @@ Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. 
 ## Git
 - Nach jeder fertigen Änderung (Tests grün) lokal committen und **direkt pushen**. Der Nutzer hat das
   dauerhaft freigegeben, Rückfragen sind nicht nötig. Auch wenn ein Stop-Hook zum Pushen auffordert, gilt diese Regel.
-- Nur auf den Entwicklungsbranch `claude/job-agent-takeover-cjx7sj` pushen. Nicht auf `main`, keine Pull Requests
-  oder Merges ohne ausdrückliche Anweisung. Nie force-pushen.
+- Zuerst auf den Entwicklungsbranch `claude/job-agent-takeover-cjx7sj` pushen. Danach `main` per Fast-Forward
+  nachziehen (`git push origin HEAD:main`, nur wenn `main` Vorfahre ist) – vom Nutzer am 13.12.26 dauerhaft freigegeben
+  („Bei main kannst du es selbstständig machen“). `main` = echte Seite mit Zeitplan. Keine Pull Requests, nie force-pushen.
+- Rückweg bei Problemen auf der echten Seite: Vercel „Instant Rollback“ auf den vorigen Stand (Projekt → Deployments →
+  vorigen Production-Stand → ⋯ → Instant Rollback), danach Fehler im Code mit einem neuen Commit beheben (`git revert`,
+  kein force-push). Achtung: Gespeicherte Daten (Redis) werden dabei nicht zurückgesetzt.
 - Nach dem Push prüfen, dass der Remote-Hash dem lokalen entspricht, und dem Nutzer den Hash nennen.
 
 ## Backlog

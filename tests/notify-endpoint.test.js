@@ -96,7 +96,7 @@ test('[simuliert] Notify: App-Link in Nachrichten zeigt auf APP_URL, sonst auf d
   notify.setFetchBAForTests(async s => ({ jobs: s.id === w.s1.id ? [{ referenznummer: 'N-1', stellenangebotsTitel: 'Mechaniker', firma: 'F', entfernung: 3,
     vertragsdauer: 'UNBEFRISTET', arbeitszeitVollzeit: true, arbeitszeitSchichtNachtWochenende: false, stellenangebotsart: 'ARBEIT' }] : [], total: 1, capped: false }));
   await cron();
-  assert.match(w.sent.at(-1).text, /App: https:\/\/job-agent\.example/);
+  assert.match(w.sent.filter(m => m.chatId === '1001').at(-1).text, /App: https:\/\/job-agent\.example/);
 });
 
 test('[simuliert] Notify: auf der echten Seite (Production) zeigt der Link auf deren feste Adresse, nicht auf die Aufruf-Adresse', async () => {
@@ -110,7 +110,7 @@ test('[simuliert] Notify: auf der echten Seite (Production) zeigt der Link auf d
     notify.setFetchBAForTests(async s => ({ jobs: s.id === w.s1.id ? [{ referenznummer: 'N-1', stellenangebotsTitel: 'Mechaniker', firma: 'F', entfernung: 3,
       vertragsdauer: 'UNBEFRISTET', arbeitszeitVollzeit: true, arbeitszeitSchichtNachtWochenende: false, stellenangebotsart: 'ARBEIT' }] : [], total: 1, capped: false }));
     await cron({}, { host: 'job-agent-abc123.vercel.app' });
-    assert.match(w.sent.at(-1).text, want, JSON.stringify(env));
+    assert.match(w.sent.filter(m => m.chatId === '1001').at(-1).text, want, JSON.stringify(env));
   }
 });
 
@@ -149,4 +149,16 @@ test('[simuliert] Notify: Zeitplan-Lauf merkt sich je Person „letzter Lauf“ 
   notify.setFetchBAForTests(async () => { throw new Error('BA antwortet mit 502'); });
   await cron();
   assert.equal(JSON.parse(await w.redis.cmd('GET', 'lastrun:1001')).errors, 1);
+});
+
+test('[simuliert] Notify: Zeitplan schickt das Lebenszeichen („keine neuen Stellen“), der App-Knopf nicht', async () => {
+  const w = await world();
+  await cron();                                   // Ausgangsstand
+  const n = w.sent.length;
+  await cron();                                   // nichts Neues
+  const quiet = w.sent.slice(n).filter(m => m.chatId === '1001');
+  assert.equal(quiet.length, 1); assert.match(quiet[0].text, /keine neuen Stellen/);
+  const m = w.sent.length;
+  await call({ method: 'POST', headers: { authorization: `Bearer ${w.session}` } });
+  assert.equal(w.sent.length, m, 'App-Knopf: kein Lebenszeichen');
 });

@@ -25,10 +25,10 @@ const search = (o = {}) => ({
 function world() {
   const redis = fakeRedis();
   const sent = [];
-  const telegram = { fail: null, async send(chatId, text) { if (this.fail) throw this.fail; sent.push({ chatId: String(chatId), text }); } };
+  const telegram = { fail: null, async send(chatId, text, opts = {}) { if (this.fail) throw this.fail; sent.push({ chatId: String(chatId), text, silent: !!opts.silent }); } };
   const ba = { jobs: {}, fail: {} };   // je Such-ID
   const fetchBA = async s => { if (ba.fail[s.id]) throw new Error('BA antwortet mit 502'); const jobs = ba.jobs[s.id] || []; return { jobs, total: jobs.length, capped: false }; };
-  const run = (searches, o = {}) => runForUser({ redis, telegram, fetchBA, fetchDetail: o.fetchDetail || null, user: USER, searches, now: o.now || T0, dry: !!o.dry, appUrl: 'https://app.example', sleep: async () => {} });
+  const run = (searches, o = {}) => runForUser({ redis, telegram, fetchBA, fetchDetail: o.fetchDetail || null, statusMessage: !!o.status, user: USER, searches, now: o.now || T0, dry: !!o.dry, appUrl: 'https://app.example', sleep: async () => {} });
   const funde = () => Object.fromEntries((redis.data.get(`funde:${USER.uid}`)?.v || new Map()));
   return { redis, sent, telegram, ba, run, funde };
 }
@@ -371,4 +371,43 @@ test('[simuliert] BA-Detailabfrage: v4 mit base64-Referenz, Fehler sauber, Text 
   assert.equal(long.description.length, MAX_DESCRIPTION + 2);
   assert.equal(long.temp, false, 'nur echtes true zählt');
   assert.deepEqual(detailInfo({}), { description: '', temp: false, agency: false });
+});
+
+
+test('[simuliert] Lebenszeichen (Zeitplan): ohne neue Stellen stille Nachricht mit Zahlen je Suche; mit neuen Stellen keine Extra-Nachricht', async () => {
+  const w = world(); const s = search(), p = search({ id: 'b'.repeat(16), name: 'Pausiert', active: false });
+  const a = job();
+  w.ba.jobs[s.id] = [a];
+  await w.run([s, p], { status: true });                       // Ausgangsstand: nur dessen Bestätigung
+  assert.equal(w.sent.length, 1); assert.match(w.sent[0].text, /Ausgangsstand/);
+  await w.run([s, p], { status: true, now: new Date(T0.getTime() + 3600e3) });
+  assert.equal(w.sent.length, 2);
+  const m = w.sent[1];
+  assert.equal(m.silent, true, 'ohne Ton');
+  assert.match(m.text, /✅ Automatischer Lauf 11\.12\.2026, 08:30: keine neuen Stellen\./);
+  assert.match(m.text, /• Mechaniker: 1 geprüft, 1 passend/); assert.match(m.text, /• Pausiert: pausiert/);
+  w.ba.jobs[s.id] = [a, job()];
+  await w.run([s, p], { status: true, now: new Date(T0.getTime() + 7200e3) });
+  assert.equal(w.sent.length, 3); assert.match(w.sent[2].text, /1 neue Stelle/); assert.equal(w.sent[2].silent, false);
+  // App-Knopf (ohne status): weiterhin keine Nachricht, wenn nichts neu ist
+  await w.run([s, p], { now: new Date(T0.getTime() + 9000e3) });
+  assert.equal(w.sent.length, 3);
+});
+
+test('[simuliert] Lebenszeichen: Fehler kommen MIT Ton (auch neben Fund-Nachrichten); alles pausiert → gar keine Nachricht', async () => {
+  const w = world(); const s1 = search(), s2 = search({ id: 'c'.repeat(16), name: 'Zweite' });
+  w.ba.jobs[s1.id] = [job()]; w.ba.jobs[s2.id] = [job()];
+  await w.run([s1, s2], { status: true });
+  const before = w.sent.length;
+  w.ba.jobs[s1.id] = [...w.ba.jobs[s1.id], job()];
+  w.ba.fail[s2.id] = true;
+  await w.run([s1, s2], { status: true, now: new Date(T0.getTime() + 3600e3) });
+  const msgs = w.sent.slice(before);
+  assert.equal(msgs.length, 2);
+  assert.match(msgs[0].text, /1 neue Stelle/);
+  assert.match(msgs[1].text, /⚠️ Automatischer Lauf .*: Problem\n• Zweite: BA-Abruf fehlgeschlagen: BA antwortet mit 502/);
+  assert.equal(msgs[1].silent, false);
+  const w2 = world(); const off = search({ active: false });
+  await w2.run([off], { status: true });
+  assert.equal(w2.sent.length, 0);
 });

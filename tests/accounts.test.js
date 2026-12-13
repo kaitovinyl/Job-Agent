@@ -205,6 +205,8 @@ test('[simuliert] Telegram-Anbindung: sendMessage mit HTML und ausgeschalteter L
   await tg.send(5, 'Hallo');
   assert.equal(reqs[0].url, 'https://api.telegram.org/botTOK/sendMessage');
   assert.deepEqual(reqs[0].body, { chat_id: 5, text: 'Hallo', parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
+  await tg.send(5, 'Leise', { silent: true });   // Lebenszeichen ohne Ton
+  assert.equal(reqs[1].body.disable_notification, true);
   const bad = createTelegram({ token: 'T', fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }) }) });
   await assert.rejects(bad.send(1, 'x'), e => e.code === 403 && /blocked/.test(e.message));
 });

@@ -106,22 +106,31 @@
     const list = Array.isArray(v) ? v : (typeof v === 'string' ? v.split(',') : []);
     return list.map(w => String(w).trim().replace(/\s+/g, ' ')).filter(w => w && w !== '*');
   }
-  // Liefert das erste passende Ausschlusswort oder null
-  function excludeHit(job, words) {
-    const texts = [job.title, job.company, job.profession].filter(t => typeof t === 'string' && t);
+  // Alle Fundstellen der Wörter in einem Text: [{ start, end, word, negated }], sortiert, ohne Überlappung.
+  // negated = „kein/ohne/nicht …“ steht direkt davor → zählt nicht als Ausschluss (wird nur anders markiert).
+  function excludeMatches(text, words) {
+    const t = typeof text === 'string' ? text : '';
+    const out = [];
     for (const w of words) {
       const prefix = w.endsWith('*');
       const stem = prefix ? w.slice(0, -1).trim() : w;
       if (!stem) continue;
-      const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escRe(stem)}${prefix ? '' : '(?=$|[^\\p{L}\\p{N}])'}`, 'giu');
-      for (const t of texts) {
-        re.lastIndex = 0;
-        let m;
-        while ((m = re.exec(t))) {
-          const start = m.index + m[1].length;
-          if (!NEGATION.test(t.slice(0, start))) return w;
-        }
+      const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${escRe(stem)}${prefix ? '[\\p{L}\\p{N}]*' : ''})${prefix ? '' : '(?=$|[^\\p{L}\\p{N}])'}`, 'giu');
+      let m;
+      while ((m = re.exec(t))) {
+        const start = m.index + m[1].length, end = start + m[2].length;
+        out.push({ start, end, word: w, negated: NEGATION.test(t.slice(0, start)) });
+        if (re.lastIndex === m.index) re.lastIndex++;
       }
+    }
+    out.sort((a, b) => a.start - b.start || b.end - a.end);
+    return out.filter((x, i, a) => !a.slice(0, i).some(y => x.start < y.end));
+  }
+  // Liefert das erste passende Ausschlusswort oder null (Reihenfolge der Wörter zählt)
+  function excludeHit(job, words) {
+    const texts = [job.title, job.company, job.profession].filter(t => typeof t === 'string' && t);
+    for (const w of words) {
+      for (const t of texts) if (excludeMatches(t, [w]).some(x => !x.negated)) return w;
     }
     return null;
   }
@@ -185,7 +194,7 @@
     });
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, parseWords, fundDetails, professionMismatch };
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

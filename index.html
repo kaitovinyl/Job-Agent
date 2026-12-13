@@ -369,6 +369,8 @@
     .exclude-hint { font-size: .75rem; color: var(--text-muted); margin-top: 6px; line-height: 1.4; }
     .excluded-note { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
       font-size: .8125rem; color: var(--text-secondary); }
+    mark.xw { background: rgba(240,179,91,.25); color: #f7c77d; border-radius: 3px; padding: 0 2px; }
+    mark.xw--neg { background: transparent; color: var(--text-muted); text-decoration: line-through; }
     .job-card__excluded { font-size: .75rem; color: var(--warning, #f0b35b); margin-top: 6px; }
 
     /* Tippen: kein rechteckiges Aufblinken (Android), stattdessen Aufhellen in der Form des Knopfs */
@@ -431,6 +433,7 @@
       background: var(--bg-input); border-radius: var(--radius-md); max-height: 60vh; overflow: auto; overflow-wrap: anywhere; }
     .desc__flags { font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
     .desc__flags--warn { color: #f0b35b; }
+    .desc__xw { color: #f7c77d; margin-bottom: 6px; }
     .fund__foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-sm); margin-top: 6px; }
     .fund__meta { font-size: .72rem; color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
     .fund__moves { display: flex; gap: 8px; flex-shrink: 0; }
@@ -1102,8 +1105,12 @@ const state = { ...DEFAULTS, hasSearched: false, visibleCount: 5, dataSource: 't
  * 3. FILTERLOGIK
  * ====================================================== */
 // Die eigentliche Filterlogik steht in filters.js (gemeinsam mit dem Benachrichtigungsdienst genutzt).
+// showExcluded = true: NUR die Stellen zeigen, die allein wegen Ausschlusswörtern fehlen (zum gezielten Prüfen)
 function filterJobs() {
-  return JobFilters.filterJobs(activeJobs, state.showExcluded ? { ...state, excludeWords: '' } : state);
+  const ok = JobFilters.filterJobs(activeJobs, state);
+  if (!state.showExcluded) return ok;
+  const keep = new Set(ok);
+  return JobFilters.filterJobs(activeJobs, { ...state, excludeWords: '' }).filter(j => !keep.has(j));
 }
 // Wie viele Stellen nur wegen Ausschlusswörtern fehlen
 function countExcluded() {
@@ -1196,6 +1203,20 @@ function excludedMark(job) {
   const hit = JobFilters.excludeHit(job, JobFilters.parseWords(state.excludeWords));
   return hit ? `<p class="job-card__excluded">🚫 Ausschlusswort: ${esc(hit)}</p>` : '';
 }
+// Ausschlusswörter farbig markieren (gleiche Regel wie beim Ausblenden). Verneinte („keine Zeitarbeit“) grau
+// durchgestrichen: Sie zählen nicht. Liefert entschärftes HTML.
+function markWords(text, words) {
+  const t = String(text ?? '');
+  const hits = words.length ? JobFilters.excludeMatches(t, words) : [];
+  let out = '', pos = 0;
+  for (const h of hits) {
+    out += escHtml(t.slice(pos, h.start));
+    out += `<mark class="xw${h.negated ? ' xw--neg' : ''}" title="${h.negated ? 'verneint – zählt nicht' : 'Ausschlusswort'}">${escHtml(t.slice(h.start, h.end))}</mark>`;
+    pos = h.end;
+  }
+  return out + escHtml(t.slice(pos));
+}
+const markIfExcluded = text => (state.showExcluded ? markWords(text, JobFilters.parseWords(state.excludeWords)) : escHtml(text));
 // BA-Texte stammen von Dritten: vor dem Einsetzen ins HTML immer entschärfen
 function escHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1216,10 +1237,10 @@ function renderCard(job) {
   if (ref) { resultJobs.set(ref, job); chips.push(descButton(ref)); }
   return `
     <article class="job-card"${ref ? ` data-ref="${escHtml(ref)}" data-km="${escHtml(job.distanceKm)}"` : ''}>
-      <a class="fund__title" href="${escHtml(httpUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">${escHtml(job.title)}</a>
-      <div class="fund__line">${escHtml(job.company)} · ${escHtml(job.location)}${typeof job.distanceKm === 'number' && job.fromBA ? ` · ${escHtml(job.distanceKm)} km` : ''}</div>
+      <a class="fund__title" href="${escHtml(httpUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">${markIfExcluded(job.title)}</a>
+      <div class="fund__line">${markIfExcluded(job.company)} · ${escHtml(job.location)}${typeof job.distanceKm === 'number' && job.fromBA ? ` · ${escHtml(job.distanceKm)} km` : ''}</div>
       ${chips.length || warns.length ? `<div class="fund__chips">${chips.join('')}${warns.join('')}</div>` : ''}
-      ${job.profession ? `<div class="fund__line${d.professionMismatch ? ' fund__line--warn' : ''}">Beruf laut BA: ${escHtml(job.profession)}</div>` : ''}
+      ${job.profession ? `<div class="fund__line${d.professionMismatch ? ' fund__line--warn' : ''}">Beruf laut BA: ${markIfExcluded(job.profession)}</div>` : ''}
       ${!job.fromBA && job.description ? `<div class="fund__line">${escHtml(job.description)}</div>` : ''}
       ${excludedMark(job)}
       ${resultFoot(job)}
@@ -1292,10 +1313,12 @@ function renderResults() {
     return;
   }
 
-  const found      = filterJobs();
+  if (state.showExcluded && !countExcluded()) state.showExcluded = false;   // nichts mehr ausgeblendet → normale Ansicht
+  const found      = filterJobs();                                   // angezeigte Liste
+  const matching   = state.showExcluded ? JobFilters.filterJobs(activeJobs, state) : found;   // passende (für die Zahlen)
   const excludedCount = countExcluded();
   const total      = activeJobs.length;
-  const hidden     = total - found.length;
+  const hidden     = total - matching.length;
 
   // Statistik-Zeile
   // Sind noch nicht alle BA-Treffer geladen, gelten Ausblendung und "passende" nur für die geladenen
@@ -1316,11 +1339,11 @@ function renderResults() {
     </span>
     <span class="stat-item">
       <span class="stat-dot stat-dot--found"></span>
-      <span class="stat-value">${found.length}</span>&nbsp;passende Stellen
+      <span class="stat-value">${matching.length}</span>&nbsp;passende Stellen
     </span>` + (excludedCount ? `
     <span class="excluded-note" id="excluded-note">
-      <span>🚫 ${excludedCount} durch Ausschlusswörter ${state.showExcluded ? 'markiert (werden angezeigt)' : 'ausgeblendet'}</span>
-      <button class="link-btn" id="btn-toggle-excluded" type="button">${state.showExcluded ? 'wieder ausblenden' : 'anzeigen'}</button>
+      <span>🚫 ${state.showExcluded ? `Du siehst nur die ${excludedCount} durch Ausschlusswörter ausgeblendeten Stellen` : `${excludedCount} durch Ausschlusswörter ausgeblendet`}</span>
+      <button class="link-btn" id="btn-toggle-excluded" type="button">${state.showExcluded ? 'zurück zu den Treffern' : 'nur diese anzeigen'}</button>
     </span>` : '') + (partial ? `
     <span class="stats-note">⚠️ Zahlen nicht exakt: erst ${total} von ${Math.min(baTotal, BA_MAX_RESULTS)} Stellen geladen.</span>` : '');
 
@@ -2062,13 +2085,37 @@ function descButton(ref) {
 // Die BA liefert Markdown-Zeichen mit („## Überschrift“, „Elektriker\\*in“, „**fett**“) – für die Anzeige entfernen
 const cleanDesc = t => String(t || '').replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1')
   .replace(/\\([\\`*_{}\[\]()#+\-.!|])/g, '$1').replace(/\n{3,}/g, '\n\n').trim();
-function fillDesc(box, d) {
+// Welche Ausschlusswörter im Anzeigentext markieren? Trefferkarte: die der manuellen Suche.
+// Fund: die der automatischen Suche(n), die ihn gefunden haben, plus die der manuellen Suche.
+function descWords(btn, ref) {
+  const own = JobFilters.parseWords(state.excludeWords);
+  if (!btn.closest('.fund')) return own;
+  const f = funde.find(x => x.refnr === ref) || {};
+  const auto = autoSearches.filter(s => (f.searchIds || []).includes(s.id)).flatMap(s => (s.filters && s.filters.excludeWords) || []);
+  return [...new Set([...auto, ...own])];
+}
+function fillDesc(box, d, words = []) {
   box.textContent = '';
   const flags = document.createElement('p');
   const list = [d.temp && 'Zeitarbeit', d.agency && 'private Arbeitsvermittlung'].filter(Boolean);
   flags.className = 'desc__flags' + (list.length ? ' desc__flags--warn' : '');
   flags.textContent = list.length ? `Laut BA: ${list.join(' · ')}` : 'Laut BA: keine Zeitarbeit, keine private Vermittlung';
-  box.append(flags, document.createTextNode(cleanDesc(d.description) || 'Die BA liefert zu dieser Stelle keinen Anzeigentext.'));
+  box.append(flags);
+  const text = cleanDesc(d.description);
+  const hits = text && words.length ? JobFilters.excludeMatches(text, words) : [];
+  if (hits.length) {   // Übersicht: welche Wörter wie oft, davon verneint – hilft Fehltreffer zu erkennen
+    const by = new Map();
+    for (const x of hits) { const k = x.word; const c = by.get(k) || { n: 0, neg: 0 }; c.n++; if (x.negated) c.neg++; by.set(k, c); }
+    const p = document.createElement('p');
+    p.className = 'desc__xw';
+    p.textContent = '🚫 Ausschlusswörter im Text (blenden hier nicht aus): ' +
+      [...by].map(([w, c]) => `${w} ${c.n}×${c.neg ? ` (davon ${c.neg}× verneint)` : ''}`).join(', ');
+    box.append(p);
+  }
+  const body = document.createElement('div');
+  if (text) body.innerHTML = markWords(text, words);   // entschärft, nur <mark> kommt hinzu
+  else body.textContent = 'Die BA liefert zu dieser Stelle keinen Anzeigentext.';
+  box.append(body);
 }
 document.addEventListener('click', async e => {
   const btn = e.target.closest('button[data-desc]');
@@ -2079,9 +2126,10 @@ document.addEventListener('click', async e => {
   if (!box) { box = document.createElement('div'); box.className = 'desc'; row.after(box); }
   box.hidden = false; btn.setAttribute('aria-expanded', 'true');
   const stored = funde.find(f => f.refnr === ref && f.description);
-  if (stored) return fillDesc(box, stored);
+  const words = descWords(btn, ref);
+  if (stored) return fillDesc(box, stored, words);
   box.textContent = 'Lädt …';
-  try { fillDesc(box, await loadDetail(ref)); } catch (err) { box.textContent = `Anzeigentext nicht abrufbar: ${err.message}`; }
+  try { fillDesc(box, await loadDetail(ref), words); } catch (err) { box.textContent = `Anzeigentext nicht abrufbar: ${err.message}`; }
 });
 // Wischen: waagerechte Bewegung > 60 px und deutlich mehr waagerecht als senkrecht
 (() => {

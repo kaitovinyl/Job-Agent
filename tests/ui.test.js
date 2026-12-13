@@ -424,7 +424,7 @@ test('[simuliert] UI: Seitenfuß behauptet nicht mehr "Testbetrieb / keine echte
   assert.match(f, /Bundesagentur für Arbeit/);
 });
 
-test('[simuliert] UI: Ausschlusswörter blenden lokal aus (ohne neue BA-Anfrage), Zähler + „anzeigen“ mit Markierung, Reset leert', { skip }, async t => {
+test('[simuliert] UI: Ausschlusswörter blenden lokal aus (ohne neue BA-Anfrage), Zähler + „nur diese anzeigen“ mit Markierung, Reset leert', { skip }, async t => {
   const s = await session(t);
   await s.openConditions(); await s.search();
   const reqs = s.reqs.length;
@@ -439,6 +439,16 @@ test('[simuliert] UI: Ausschlusswörter blenden lokal aus (ohne neue BA-Anfrage)
   txt = await s.text();
   assert.match(txt, /Randstad/);
   assert.match(txt, /🚫 Ausschlusswort: Randstad/);
+  // nur die ausgeblendeten, Wort farbig markiert; Zahl „passende Stellen“ bleibt die echte
+  assert.match(txt, /Du siehst nur die 1 durch Ausschlusswörter ausgeblendeten Stellen/);
+  assert.equal(await cards(s), 1);
+  assert.equal(await s.page.locator('#job-cards mark.xw').first().innerText(), 'Randstad');
+  assert.match(await s.page.innerText('#btn-toggle-excluded'), /zurück zu den Treffern/);
+  // Wort gelöscht → zurück in die normale Ansicht (sonst gäbe es keinen Rückweg)
+  await s.page.fill('#exclude-words', ''); await s.page.waitForTimeout(600);
+  assert.ok(await cards(s) > 1); assert.equal(await s.page.locator('#btn-toggle-excluded').count(), 0);
+  await s.page.fill('#exclude-words', 'Randstad'); await s.page.waitForTimeout(600);
+  await s.page.click('#btn-toggle-excluded'); await s.page.waitForTimeout(200);
   await s.page.click('#btn-toggle-excluded'); await s.page.waitForTimeout(200);
   assert.doesNotMatch(await s.text(), /Randstad/);
   await s.page.click('#btn-reset'); await s.page.waitForTimeout(1200);

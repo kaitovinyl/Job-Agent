@@ -48,3 +48,14 @@ test('[lokal] filterJobs: Ausschlusswörter blenden aus, ohne Wörter bleibt all
   assert.deepEqual(F.filterJobs(jobs, { ...base, excludeWords: 'Vertrieb' }).map(j => j.title), ['Mechaniker']);
   assert.deepEqual(F.filterJobs(jobs, { ...base, excludeWords: ['vertrieb', 'mechaniker'] }), []);
 });
+
+test('[lokal] Ausschlusswörter: Fundstellen für die Markierung (gleiche Regel wie beim Ausblenden, Verneinung erkannt)', () => {
+  const t = 'Wir sind keine Zeitarbeit. Zeitarbeitsfirma sucht Lagerist; Lager und Zeitarbeit.';
+  const m = F.excludeMatches(t, ['Zeitarbeit', 'Lager*']);
+  assert.deepEqual(m.map(x => [t.slice(x.start, x.end), x.word, x.negated]),
+    [['Zeitarbeit', 'Zeitarbeit', true], ['Lagerist', 'Lager*', false], ['Lager', 'Lager*', false], ['Zeitarbeit', 'Zeitarbeit', false]]);
+  assert.deepEqual(F.excludeMatches(t, []), []);
+  assert.deepEqual(F.excludeMatches('', ['x']), []);
+  // überlappende Wörter nur einmal markiert
+  assert.equal(F.excludeMatches('Zeitarbeit', ['Zeit*', 'Zeitarbeit']).length, 1);
+});

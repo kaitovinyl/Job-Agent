@@ -1,11 +1,18 @@
 // Mini-Reporter: fasst Testergebnisse als Tabelle PASS / FAIL / NICHT TESTBAR / OFFEN zusammen,
 // getrennt nach Art: [lokal], [simuliert], [live].
+const path = require('path');
 module.exports = async function* (source) {
   const rows = [];
   for await (const ev of source) {
     if (ev.type !== 'test:pass' && ev.type !== 'test:fail') continue;
     const d = ev.data;
-    if (d.nesting > 0 || /\.test\.js$/.test(d.name)) continue; // nur einzelne Tests
+    if (d.nesting > 0) continue;
+    // Ganze Testdatei: nur melden, wenn sie selbst scheitert (z. B. Fehler nach Testende) – sonst übersehen
+    if (/\.test\.js$/.test(d.name)) {
+      if (ev.type === 'test:fail') rows.push({ kind: 'lokal', name: `Datei ${path.basename(d.name)}: Fehler außerhalb der Einzeltests`, status: 'FAIL', note: '',
+        err: d.details?.error?.cause?.message || d.details?.error?.message || 'siehe node --test ' + d.name });
+      continue;
+    }
     const kind = (d.name.match(/^\[(\w+)\]/) || [, 'sonstige'])[1];
     let status;
     if (d.skip) status = 'NICHT TESTBAR';

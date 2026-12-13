@@ -13,6 +13,10 @@ Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. 
 - **Kompakt und eindeutig:** Kurze Sätze, Tabellen für Ergebnisse, keine Wiederholungen, keine Füllsätze.
 - **Aufgaben benennen:** Jede Aufgabe oder jeden Schritt mit prägnantem Namen und einer kurzen
   Beschreibung nennen, nie nur mit Buchstaben (nicht „F", sondern „F: BA-Gesamtzahl anzeigen").
+- **Einstellungen anderswo (Vercel, GitHub, Telegram):** immer den direkten Link UND den vollständigen Klickpfad ab der
+  Startseite nennen, mit eindeutigem Namen der Seite (z. B. „vercel.com, nicht GitHub“). Vercel-Projekt-Einstellungen:
+  https://vercel.com/kaito-cab8/job-agent/settings/environment-variables (Team-/Projektname aus der Vorschau-Adresse
+  abgeleitet, nicht geprüft). Klickpfad: vercel.com → Projekt „job-agent“ → Settings (oben) → Environment Variables (links).
 - Am Ende eines Arbeitsschritts: was erledigt ist, was offen ist, ob der Nutzer testen muss, nächste Handlung.
 
 ## Arbeitsweise

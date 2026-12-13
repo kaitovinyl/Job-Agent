@@ -708,3 +708,22 @@ test('[simuliert] Ränder (Vorschlag B): Text der Funde und Treffer beginnt höc
     over: document.documentElement.scrollWidth > innerWidth }));
   assert.ok(m.fund <= 24, `Fund ${m.fund}`); assert.ok(m.job <= 24, `Treffer ${m.job}`); assert.equal(m.over, false);
 });
+
+
+test('[simuliert] Anzeigentext: Ausschlusswörter farbig markiert, verneinte durchgestrichen, Übersicht mit Anzahl', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'X-1', searchIds: ['a1b2c3d4e5f60718'], description: 'Keine Zeitarbeit! Arbeit über Zeitarbeit bei Kunden, <b>Lagerist</b>.' }],
+    searches: [sample({ filters: { ...sample().filters, excludeWords: ['Zeitarbeit', 'Lager*'] } })] });
+  await s.page.waitForTimeout(300);
+  await s.page.click('.fund[data-ref="X-1"] button[data-desc]');
+  const box = '.fund[data-ref="X-1"] .desc';
+  assert.match(await s.page.innerText(box), /Ausschlusswörter im Text \(blenden hier nicht aus\): Zeitarbeit 2× \(davon 1× verneint\), Lager\* 1×/);
+  assert.deepEqual(await s.page.$$eval(`${box} mark`, ms => ms.map(m => [m.textContent, m.classList.contains('xw--neg')])),
+    [['Zeitarbeit', true], ['Zeitarbeit', false], ['Lagerist', false]]);
+  assert.equal(await s.page.locator(`${box} b`).count(), 0, 'BA-Text bleibt Text');
+  // Trefferkarte: Wörter der manuellen Suche
+  await s.page.fill('#exclude-words', 'Wartung');
+  await manualSearch(s);
+  const ref = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
+  await s.page.click(`${resultCard(ref)} button[data-desc]`); await s.page.waitForTimeout(300);
+  assert.deepEqual(await s.page.$$eval(`${resultCard(ref)} .desc mark`, ms => ms.map(m => m.textContent)), ['Wartung']);
+});

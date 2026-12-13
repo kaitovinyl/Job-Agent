@@ -33,6 +33,7 @@ function loadApp({ fetchImpl } = {}) {
   const ctx = {
     document, window: { addEventListener() {} }, navigator: {}, console: { log() {}, warn() {}, error() {} },
     URLSearchParams, AbortController, setTimeout, clearTimeout, Promise,
+    location: { search: '', hash: '', pathname: '/' }, history: { replaceState() {} },   // für den Konto-Start der App
     alert: () => {}, fetch: fetchImpl || (async () => { throw new Error('fetch nicht gemockt'); }),
   };
   vm.createContext(ctx);

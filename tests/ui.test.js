@@ -60,7 +60,7 @@ async function session(t) {
   };
   s.toggle = async k => { await page.click(TOGGLE(k)); await page.waitForTimeout(1000); };
   // Schicht-/Nacht-Filter öffnen, damit alle 3 Beispieljobs sichtbar sind
-  s.openConditions = async () => { await page.click(TOGGLE('showShift')); };
+  s.openConditions = async () => { await page.click(TOGGLE('hideShift')); };   // Schicht-Ausblenden AUS
   s.checked = k => page.evaluate(id => document.getElementById(id).checked, 't-' + k);
   return s;
 }
@@ -144,9 +144,9 @@ test('[simuliert] UI: Ein Schalter für Schicht-/Nacht-/Wochenendarbeit (kein se
   await s.search();
   assert.equal(await s.page.locator('[data-toggle="showNight"]').count(), 0);
   assert.doesNotMatch(await s.text(), /Walter-Fach-Kraft/);   // Schicht-Job standardmäßig ausgeblendet
-  await s.toggle('showShift');                                // ein Tipp genügt
+  await s.toggle('hideShift');                                // ein Tipp genügt
   assert.match(await s.text(), /Walter-Fach-Kraft/);
-  await s.toggle('showShift');
+  await s.toggle('hideShift');
   assert.doesNotMatch(await s.text(), /Walter-Fach-Kraft/);
 });
 

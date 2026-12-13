@@ -217,7 +217,7 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
   assert.equal(await s.page.inputValue('#loc'), 'Augsburg');
   assert.equal(await s.page.getAttribute('.radius-btn[data-radius="50"]', 'class').then(c => /active/.test(c)), true);
   assert.equal(await s.page.isChecked('#c-perm'), true);
-  for (const [k, v] of Object.entries({ fullTime: true, partTime: false, showShift: true, hideTemp: true, hideTraining: true, hideRecruiter: false, strictQuery: false }))
+  for (const [k, v] of Object.entries({ fullTime: true, partTime: false, hideShift: false /* Suche: showShift true */, hideTemp: true, hideTraining: true, hideRecruiter: false, strictQuery: false }))
     assert.equal(await s.page.evaluate(id => document.getElementById(id)?.checked, 't-' + k), v, k);
   assert.equal(await s.visible('#edit-banner'), true);
   assert.match(await s.page.innerText('#edit-name'), /Mechaniker MUC/);
@@ -238,6 +238,7 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
   assert.equal(put.id, 'a1b2c3d4e5f60718');
   assert.equal(put.body.location, 'Ingolstadt');
   assert.equal(put.body.filters.hideTraining, true);
+  assert.equal(put.body.filters.showShift, true, 'Schicht-Einstellung unverändert gespeichert');
   assert.equal(s.calls.some(c => c.method === 'POST' && c.path === 'searches'), false, 'kein Duplikat');
   assert.equal(await s.visible('#edit-banner'), false);
   assert.equal(await s.page.innerText('#btn-save-auto'), 'Als automatische Suche speichern');
@@ -741,4 +742,28 @@ test('[simuliert] Automatische Suchen: Zeitplan-Hinweis und „Letzter automatis
   s.lastRun = { at: Date.UTC(2026, 11, 13, 5, 30) / 1000, found: 0, errors: 2 };
   await s.page.reload(); await s.page.waitForTimeout(400); await s.openAuto();
   assert.match(await s.page.innerText('#auto-sub'), /06:30 Uhr, 2 Fehler/);
+});
+
+
+test('[simuliert] Schicht-Schalter steht unter „Ausblenden“ (AN = ausblenden, Standard AN); Speichern/Laden/Zurücksetzen wie bisher', { skip }, async t => {
+  const s = await session(t, { searches: [sample({ filters: { ...sample().filters, showShift: false } })] });
+  // kein eigener Bereich „Arbeitsbedingungen“ mehr; Schalter ist der erste unter „Ausblenden“
+  assert.doesNotMatch(await s.page.evaluate(() => document.body.textContent), /Arbeitsbedingungen/);
+  const sec = await s.page.$$eval('[data-toggle="hideShift"]', els => els.map(e => [e.closest('.filter-section').querySelector('.filter-section__title').textContent, e.closest('.toggle-grid').firstElementChild === e]));
+  assert.deepEqual(sec, [['Ausblenden', true]]);
+  assert.equal(await s.page.isChecked('#t-hideShift'), true, 'Standard: ausblenden');
+  // ausschalten → Schicht-Stellen werden gesucht und gespeichert als showShift: true
+  await s.page.click('[data-toggle="hideShift"] .toggle-item__label');
+  assert.equal(await s.page.isChecked('#t-hideShift'), false);
+  await s.page.fill('#q', 'Mechaniker'); await s.page.fill('#loc', 'München');
+  await s.page.click('#btn-save-auto'); await s.page.fill('#sv-name', 'Mit Schicht'); await s.page.click('#sv-ok'); await s.page.waitForTimeout(400);
+  assert.equal(s.calls.find(c => c.path === 'searches' && c.method === 'POST').body.filters.showShift, true);
+  // gespeicherte Suche mit showShift false laden → Schalter AN
+  await s.openAuto();
+  await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(400);
+  assert.equal(await s.page.isChecked('#t-hideShift'), true);
+  // Zurücksetzen → Standard (AN)
+  await s.page.click('[data-toggle="hideShift"] .toggle-item__label');
+  await s.page.click('#btn-reset'); await s.page.waitForTimeout(300);
+  assert.equal(await s.page.isChecked('#t-hideShift'), true);
 });

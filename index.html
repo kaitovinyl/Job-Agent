@@ -653,29 +653,18 @@
 
       <div class="filter-divider"></div>
 
-      <!-- Arbeitsbedingungen anzeigen -->
-      <!-- Toggle AN = diese Bedingung ist akzeptabel (Job bleibt sichtbar)       -->
-      <!-- Toggle AUS (Standard) = Jobs mit dieser Bedingung REQUIRED ausblenden  -->
+      <!-- Ausblenden: Toggle AN = aus den Ergebnissen entfernen -->
+      <!-- Schicht/Nacht/Wochenende: intern weiter state.showShift (umgekehrt), damit gespeicherte Suchen gleich bleiben -->
       <div class="filter-section">
-        <p class="filter-section__title">Arbeitsbedingungen anzeigen</p>
+        <p class="filter-section__title">Ausblenden</p>
         <div class="toggle-grid">
-          <div class="toggle-item" data-toggle="showShift">
-            <span class="toggle-item__label">Schicht, Nacht &amp; Wochenende</span>
+          <div class="toggle-item active" data-toggle="hideShift">
+            <span class="toggle-item__label">Schicht-, Nacht- &amp; Wochenendarbeit</span>
             <label class="toggle-switch">
-              <input type="checkbox" id="t-showShift" />
+              <input type="checkbox" id="t-hideShift" checked />
               <span class="toggle-switch-track"></span>
             </label>
           </div>
-        </div>
-      </div>
-
-      <div class="filter-divider"></div>
-
-      <!-- Stellenart ausblenden -->
-      <!-- Toggle AN = diese Stellenart aus den Ergebnissen entfernen -->
-      <div class="filter-section">
-        <p class="filter-section__title">Stellenart ausblenden</p>
-        <div class="toggle-grid">
           <div class="toggle-item" data-toggle="hideTemp">
             <span class="toggle-item__label">Zeitarbeit</span>
             <label class="toggle-switch">
@@ -1079,7 +1068,7 @@ const DEFAULTS = Object.freeze({
   contract:      'egal',      // 'egal' | 'permanent' | 'fixed_term'
   fullTime:      true,
   partTime:      true,
-  // Arbeitsbedingungen anzeigen:
+  // Schicht/Nacht/Wochenende (Schalter „Ausblenden“ zeigt das Gegenteil an):
   //   false (Standard) = Jobs mit dieser Bedingung 'required' AUSBLENDEN
   //   true             = Alle Jobs inkl. 'required' ANZEIGEN
   showShift:     false,
@@ -1133,8 +1122,8 @@ function getActiveChips() {
   if ( state.fullTime && !state.partTime) chips.push({ key: 'ft-only',  label: 'Nur Vollzeit' });
   if (!state.fullTime &&  state.partTime) chips.push({ key: 'pt-only',  label: 'Nur Teilzeit' });
 
-  // Arbeitsbedingungen — Chip erscheint wenn Toggle AUS (Bedingung wird ausgeblendet)
-  if (!state.showShift)  chips.push({ key: 'showShift',  label: 'Keine Schicht-/Nacht-/Wochenendarbeit' });
+  // Schicht/Nacht/Wochenende — Chip erscheint, wenn ausgeblendet (Standard)
+  if (!state.showShift)  chips.push({ key: 'showShift',  label: 'Schicht-/Nacht-/Wochenendarbeit ausgeblendet' });
 
   // Stellenart ausblenden — Chip erscheint wenn Toggle AN
   if (state.hideTemp)      chips.push({ key: 'hideTemp',      label: 'Zeitarbeit ausgeblendet' });
@@ -1520,7 +1509,10 @@ function update() {
  * 10. TOGGLE-UI SYNCHRONISIEREN
  *     Setzt Checkbox und .active-Klasse auf Zielzustand.
  * ====================================================== */
+// Zustände, deren Schalter umgekehrt angezeigt wird (Schalter AN = Zustand false)
+const INVERTED_TOGGLES = { showShift: 'hideShift' };
 function syncToggleUI(key, value) {
+  if (INVERTED_TOGGLES[key]) { key = INVERTED_TOGGLES[key]; value = !value; }
   const cb   = document.getElementById('t-' + key);
   const item = document.querySelector(`[data-toggle="${key}"]`);
   if (cb)   cb.checked = value;
@@ -1584,9 +1576,9 @@ document.querySelectorAll('input[name="contract"]').forEach(r => {
 bindToggle('fullTime', 'fullTime', true, false);
 bindToggle('partTime', 'partTime', true, false);
 
-// Arbeitsbedingungen (Toggle AN = Bedingung akzeptiert = show required)
-// Schicht und Nacht/Wochenende sind bei der BA ein gemeinsames Feld -> ein Schalter steuert beide
-bindToggle('showShift',  'showShift',  true, false, ['showNight']);
+// Schicht-/Nacht-/Wochenendarbeit ausblenden (Toggle AN = ausblenden = showShift false).
+// Bei der BA ein gemeinsames Feld -> ein Schalter steuert beide Zustände
+bindToggle('hideShift',  'showShift',  false, true, ['showNight']);
 
 // Stellenart ausblenden (Toggle AN = Typ ausblenden)
 bindToggle('hideTemp',      'hideTemp',      true, false);
@@ -1635,7 +1627,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
   syncToggleUI('fullTime', DEFAULTS.fullTime);
   syncToggleUI('partTime', DEFAULTS.partTime);
 
-  // Arbeitsbedingungen (alle zurück auf Standard = false = AUS)
+  // Schicht/Nacht/Wochenende zurück auf Standard (ausgeblendet = Schalter AN)
   ['showShift','showNight'].forEach(k => syncToggleUI(k, DEFAULTS[k]));
 
   // Stellenart (alle zurück auf Standard = false = AUS)

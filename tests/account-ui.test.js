@@ -775,9 +775,17 @@ test('[simuliert] Kopf ohne Werbezeile; Automatische Suchen: Filter als einzelne
   assert.doesNotMatch(await s.page.innerText('header'), /wirklich zu dir passen/);
   await s.openAuto();
   const items = s.page.locator('.auto-item');
-  assert.deepEqual(await items.nth(0).locator('.auto-item__chips .chip').allInnerTexts(), ['nur unbefristet', 'nur Vollzeit', 'ohne Zeitarbeit', 'ohne Ausbildung/Praktika']);
+  assert.deepEqual(await items.nth(0).locator('.auto-item__chips .chip').allInnerTexts(), ['● aktiv', 'nur unbefristet', 'nur Vollzeit', 'ohne Zeitarbeit', 'ohne Ausbildung/Praktika']);
   assert.match(await items.nth(0).innerText(), /⭐ Wunschwörter: SPS, Hydraulik/);
   assert.match(await items.nth(0).innerText(), /🔍 Mechatroniker · Augsburg · 50 km/);
-  assert.deepEqual(await items.nth(1).locator('.auto-item__chips .chip').allInnerTexts(), ['keine Filter']);
+  assert.deepEqual(await items.nth(1).locator('.auto-item__chips .chip').allInnerTexts(), ['● aktiv', 'keine Filter']);
+  // Langer Name einer pausierten Suche: Name bekommt die volle Breite (Status steht bei den Chips)
+  await s.page.evaluate(() => { autoSearches[1].active = false; autoSearches[1].name = 'Industriemechaniker Berlin'; renderAutoList(); });
+  await s.page.setViewportSize({ width: 360, height: 800 });
+  const nm = s.page.locator('.auto-item').nth(1).locator('.auto-item__name');
+  const box = await nm.boundingBox(), item = await s.page.locator('.auto-item').nth(1).boundingBox();
+  assert.ok(box.height < 30, 'Name einzeilig, Höhe ' + box.height);
+  assert.ok(box.width > item.width - 60, 'Name nutzt die ganze Breite');
+  assert.equal(await s.page.locator('.auto-item').nth(1).locator('.auto-item__chips .chip').first().innerText(), '❚❚ pausiert');
   assert.doesNotMatch(await items.nth(1).innerText(), /Wunschwörter/);
 });

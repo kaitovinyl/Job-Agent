@@ -391,7 +391,7 @@ test('[simuliert] Funde: abgemeldet unsichtbar; angemeldet mit neuen Funden aufg
 test('[simuliert] Funde: nach Tagen gruppiert (Heute/Gestern/Datum), Highlight zuerst mit ⭐, Link zur BA in neuem Tab', { skip }, async t => {
   const s = await session(t, { funde: FUNDE });
   const txt = await panelText(s);
-  assert.ok(txt.indexOf('HEUTE · 2') >= 0 && txt.indexOf('HEUTE · 2') < txt.indexOf('GESTERN · 1') && txt.indexOf('GESTERN') < txt.indexOf('20.11.2026'), txt);
+  assert.ok(txt.indexOf('Heute · 2') >= 0 && txt.indexOf('Heute · 2') < txt.indexOf('Gestern · 1') && txt.indexOf('Gestern') < txt.indexOf('20.11.2026'), txt);
   assert.ok(txt.indexOf('⭐ Stelle N-2') < txt.indexOf('Stelle N-1'), 'Highlight zuerst');
   assert.match(txt, /neu · Wunschwort \(SPS\)/);
   assert.equal(txt.includes('Stelle V-1'), false, 'andere Tabs nicht sichtbar');

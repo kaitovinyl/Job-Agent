@@ -326,41 +326,68 @@ test('[simuliert] Nach dem Speichern ist die Liste aufgeklappt und zeigt die neu
   assert.match(await s.page.innerText('#auto-card summary'), /\(1\/3\)/);
 });
 
-test('[simuliert] Probelauf-Knopf: POST /api/notify?dry=1 mit Sitzung, Bericht und Nachrichtentext werden angezeigt (als Text)', { skip }, async t => {
+test('[simuliert] Testsuche: POST /api/notify?dry=1 mit Sitzung; Ergebnis übersichtlich (Summe, je Suche Zahlen + Status, Vorschau als Text)', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
   s.notifyReply = { status: 200, body: { dry: true, found: 2, highlights: 1, errors: [],
-    searches: [{ name: 'Mechaniker MUC', status: 'ok', loaded: 148, matched: 85, new: 2 }],
-    messages: [{ search: 'Mechaniker MUC', text: '🔔 <b>Mechaniker MUC</b>: 2 neue Stellen\n⭐ <b><a href="x">A &amp; B <img src=x onerror="window.__xss=1"></a></b>' }] } };
+    searches: [{ name: 'Mechaniker MUC', status: 'ok', loaded: 148, matched: 85, new: 2, excluded: 3 },
+      { name: 'Neu angelegt', status: 'ausgangsstand', loaded: 40, matched: 12 }, { name: 'Ruht', status: 'pausiert' }],
+    messages: [{ search: 'Mechaniker MUC', text: '🔔 <b>Mechaniker MUC</b>: 2 neue Stellen\n⭐ <b><a href="x">A &amp; B <img src=x onerror="window.__xss=1"></a></b>\n&lt;img src=x onerror="window.__xss=2"&gt;' }] } };
   await s.openAuto();
+  assert.equal(await s.page.innerText('#btn-dry'), 'Testsuche');
+  assert.equal(await s.page.locator('#btn-run').count(), 0, 'kein Senden-Knopf mehr');
   await s.page.click('#btn-dry'); await s.page.waitForTimeout(400);
   const c = s.calls.find(x => x.path === 'notify');
   assert.equal(c.method, 'POST'); assert.equal(c.dry, '1'); assert.equal(c.auth, 'Bearer ' + SESSION);
-  const txt = await s.page.innerText('#run-result');
-  assert.match(txt, /Probelauf – nichts gespeichert, nichts gesendet/);
-  assert.match(txt, /Mechaniker MUC: geprüft · 148 von der BA geladen \(letzte 28 Tage\), 85 passend · 2 neu/);
-  assert.match(txt, /Neue Funde gesamt: 2 \(⭐ 1 Highlights\)/);
-  assert.match(txt, /⭐ A & B/);
+  const box = s.page.locator('#run-result');
+  assert.match(await box.locator('.run-head').innerText(), /Ergebnis der Testsuche\s+\d\d\.\d\d\., \d\d:\d\d Uhr/);
+  assert.equal(await box.locator('.run-total').innerText(), '2 neue Stellen · ⭐ 1 Highlight');
+  const first = box.locator('.run-search').first();
+  assert.match(await first.innerText(), /Mechaniker MUC\s+● geprüft/);
+  assert.deepEqual((await first.locator('.run-num').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')), ['148 geladen', '85 passend', '2 neu']);
+  assert.match(await first.innerText(), /🚫 3 durch Ausschlusswörter ausgeblendet/);
+  assert.match(await box.locator('.run-search').nth(1).innerText(), /◌ erster Lauf[\s\S]*Ausgangsstand gemerkt/);
+  assert.match(await box.locator('.run-search').nth(2).innerText(), /❚❚ pausiert/);
+  assert.equal(await box.locator('.run-msg').isVisible(), false, 'Vorschau zugeklappt');
+  await box.locator('.run-preview summary').click();
+  assert.match(await box.locator('.run-msg').innerText(), /⭐ A & B/);
+  assert.match(await box.locator('.run-msg').innerText(), /<img src=x onerror="window.__xss=2">/, 'als Text, nicht als Bild');
+  assert.match(await box.innerText(), /nichts gespeichert, nichts gesendet/);
   assert.equal(await s.page.evaluate(() => window.__xss), undefined);
   assert.equal(await s.page.locator('#run-result img, #run-result a').count(), 0);
 });
 
-test('[simuliert] „Jetzt prüfen & senden“: erst nach Rückfrage, ohne dry; Fehler (z. B. Wartezeit) wird angezeigt', { skip }, async t => {
+test('[simuliert] Testsuche: Fehler (z. B. Wartezeit) wird angezeigt, Knopf danach wieder bereit; keine Ergebnisse ohne Suchen', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
   await s.openAuto();
-  s.confirm = false;
-  await s.page.click('#btn-run'); await s.page.waitForTimeout(300);
-  assert.equal(s.calls.some(x => x.path === 'notify'), false, 'Abbrechen sendet nichts');
-  s.confirm = true;
-  s.notifyReply = { status: 200, body: { dry: false, sent: 1, found: 0, errors: [], searches: [{ name: 'Mechaniker MUC', status: 'ausgangsstand', loaded: 10, matched: 7 }], messages: [] } };
-  await s.page.click('#btn-run'); await s.page.waitForTimeout(400);
-  const c = s.calls.find(x => x.path === 'notify');
-  assert.equal(c.method, 'POST'); assert.equal(c.dry, null);
-  assert.match(await s.page.innerText('#run-result'), /Lauf fertig – 1 Nachricht\(en\) gesendet/);
-  assert.match(await s.page.innerText('#run-result'), /Ausgangsstand/);
   s.notifyReply = { status: 429, body: { error: 'Bitte eine Minute warten, dann erneut prüfen.' } };
   await s.page.click('#btn-dry'); await s.page.waitForTimeout(400);
   assert.match(await s.page.innerText('#auto-msg'), /eine Minute warten/);
   assert.equal(await s.page.isEnabled('#btn-dry'), true);
+  assert.equal(await s.page.innerText('#btn-dry'), 'Testsuche');
+  s.notifyReply = { status: 200, body: { dry: true, found: 0, errors: [], searches: [{ name: 'Mechaniker MUC', status: 'ok', loaded: 5, matched: 1, new: 0 }], messages: [] } };
+  await s.page.click('#btn-dry'); await s.page.waitForTimeout(400);
+  assert.match(await s.page.innerText('#run-result .run-total'), /Keine neuen Stellen/);
+  assert.equal(await s.page.locator('#run-result .run-preview').count(), 0);
+});
+
+test('[simuliert] Pausieren/Fortsetzen ändert die Breite der Knöpfe nicht', { skip }, async t => {
+  const s = await session(t, { searches: [sample()] });
+  await s.openAuto(); await s.page.waitForTimeout(200);
+  const widths = () => s.page.$$eval('.auto-item button', bs => bs.map(b => Math.round(b.getBoundingClientRect().width)));
+  const before = await widths();
+  assert.equal(new Set(before).size, 1, 'alle drei gleich breit: ' + before);
+  await s.page.click('.auto-item [data-act="toggle"]'); await s.page.waitForTimeout(300);
+  assert.match(await s.page.innerText('.auto-item [data-act="toggle"]'), /Fortsetzen/);
+  assert.deepEqual(await widths(), before);
+});
+
+test('[simuliert] Kopf ohne Koffer-Symbol; Ausschlusswörter-Hilfe erklärt Komma, ganzes Wort, Stern und Verneinung', { skip }, async t => {
+  const s = await session(t);
+  assert.equal(await s.page.locator('.header__icon, .header svg path[d^="M20 7h-4V5"]').count(), 0);
+  const h = await s.page.innerText('.exclude-hint');
+  assert.match(h, /Komma trennen/); assert.match(h, /nicht „Lagerist“/);
+  assert.match(h, /Lager\* – der Stern steht für „beliebig weiter“/); assert.match(h, /„Hochregallager“ bleibt sichtbar/);
+  assert.match(h, /kein, keine, ohne oder nicht/);
 });
 
 // ---------- Funde (Schritt 4b) ----------

@@ -59,3 +59,13 @@ test('[lokal] Ausschlusswörter: Fundstellen für die Markierung (gleiche Regel 
   // überlappende Wörter nur einmal markiert
   assert.equal(F.excludeMatches('Zeitarbeit', ['Zeit*', 'Zeitarbeit']).length, 1);
 });
+
+test('[lokal] Erklärtext der Ausschlusswörter stimmt mit der Filterlogik überein (Beispiele aus der App)', () => {
+  const { excludeMatches, parseWords } = require('../filters.js');
+  const hits = (text, w) => excludeMatches(text, parseWords(w)).filter(m => !m.negated).map(m => text.slice(m.start, m.end));
+  assert.deepEqual(hits('Lager', 'Lager'), ['Lager']);
+  assert.deepEqual(hits('Lagerist', 'Lager'), [], '„Lager“ trifft nicht „Lagerist“');
+  for (const w of ['Lager', 'Lagerist', 'Lagerhalle']) assert.deepEqual(hits(w, 'Lager*'), [w]);
+  assert.deepEqual(hits('Hochregallager', 'Lager*'), [], 'Stern nur am Wortende');
+  for (const neg of ['kein', 'keine', 'ohne', 'nicht']) assert.deepEqual(hits(`${neg} Lagerarbeit`, 'Lager*'), [], neg);
+});

@@ -7,7 +7,8 @@ const { state, DEFAULTS } = app;
 const baJobs = () => fixture().ergebnisliste.map(app.mapBAJobToLocalFormat);
 
 function run(jobs, overrides = {}) {
-  Object.assign(state, DEFAULTS, { query: '', location: '' }, overrides);
+  // Basis: früher gültige Standardwerte (alles sichtbar); die neuen Standardwerte prüft ein eigener Test
+  Object.assign(state, DEFAULTS, { partTime: true, hideTemp: false, hideTraining: false, query: '', location: '' }, overrides);
   app.setActive(jobs);
   return app.filterJobs();
 }
@@ -138,4 +139,10 @@ test('[lokal] Suchwort: Testdaten werden immer nach dem Suchwort gefiltert (auch
 test('[lokal] Suchwort: leeres Suchwort filtert nie, Standard ist AUS', () => {
   assert.equal(app.DEFAULTS.strictQuery, false);
   assert.equal(run([map({})], { ...open, query: '', strictQuery: true }).length, 1);
+});
+
+test('[lokal] Standardwerte (14.12.26): nur Vollzeit, Zeitarbeit und Ausbildung/Praktika ausgeblendet, Schicht ausgeblendet', () => {
+  assert.equal(DEFAULTS.fullTime, true); assert.equal(DEFAULTS.partTime, false);
+  assert.equal(DEFAULTS.hideTemp, true); assert.equal(DEFAULTS.hideTraining, true);
+  assert.equal(DEFAULTS.hideRecruiter, false); assert.equal(DEFAULTS.showShift, false);
 });

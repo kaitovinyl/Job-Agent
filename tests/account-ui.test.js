@@ -180,8 +180,8 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   await s.page.fill('#q', 'Elektroniker'); await s.page.fill('#loc', 'Ulm');
   await s.page.click('.radius-btn[data-radius="10"]');
   await s.page.click('label[for="c-perm"]');
-  await s.page.click(TOGGLE('hideTemp'));
-  await s.page.click(TOGGLE('partTime'));
+  // Standard ist schon: nur Vollzeit, ohne Zeitarbeit, ohne Ausbildung → Ausbildung wieder zeigen
+  await s.page.click(TOGGLE('hideTraining'));
   await s.page.fill('#exclude-words', ' Vertrieb, Lager* ,,');
   await s.page.waitForTimeout(400);
   await s.page.click('#btn-save-auto');

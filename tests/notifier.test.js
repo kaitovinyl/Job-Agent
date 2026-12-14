@@ -250,7 +250,7 @@ test('[simuliert] BA-Abruf: holt alle Seiten, setzt veroeffentlichtseit=28 und d
   assert.equal(c.get('zeitarbeit'), 'false'); assert.equal(c.get('angebotsart'), '1'); assert.equal(c.get('pav'), 'false');
   assert.equal(c.get('was'), 'Mechaniker'); assert.equal(c.get('wo'), 'München'); assert.equal(c.get('umkreis'), '30');
   const { f: f2, calls: c2 } = fakeFetch([many(5)]);
-  await fetchAllForSearch(search(), { fetchImpl: f2 });
+  await fetchAllForSearch(search({ filters: { ...FILTER_DEFAULTS, hideTemp: false, hideTraining: false, hideRecruiter: false } }), { fetchImpl: f2 });
   assert.equal(c2[0].has('zeitarbeit'), false); assert.equal(c2[0].has('angebotsart'), false); assert.equal(c2[0].has('pav'), false);
 });
 

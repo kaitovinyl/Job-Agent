@@ -64,6 +64,9 @@ async function session(t, opts = {}) {
   // Schicht-/Nacht-Filter öffnen, damit alle 3 Beispieljobs sichtbar sind
   s.openConditions = async () => { await page.click(TOGGLE('hideShift')); };   // Schicht-Ausblenden AUS
   s.checked = k => page.evaluate(id => document.getElementById(id).checked, 't-' + k);
+  // Ältere Tests gehen von „alles sichtbar“ aus (Standard bis 14.12.26): Teilzeit an, Zeitarbeit/Ausbildung nicht ausblenden.
+  // Vor der ersten Suche löst das keine Anfrage aus. Eigene Tests prüfen die neuen Standardwerte (newDefaults).
+  if (!opts.newDefaults && !s.filterClosed) for (const k of ['partTime', 'hideTemp', 'hideTraining']) await page.click(TOGGLE(k));
   return s;
 }
 
@@ -113,15 +116,16 @@ test('[simuliert] UI: Neuabruf schlägt fehl -> alte Ergebnisse bleiben, Schalte
   assert.match(await s.text(), /Randstad/);
 });
 
-test('[simuliert] UI: Reset bei aktivem Schalter wiederholt die letzte Suche ohne zeitarbeit', { skip }, async t => {
-  const s = await session(t);
+test('[simuliert] UI: Reset stellt die Standardwerte her (ohne Zeitarbeit, ohne Ausbildung) und wiederholt die letzte Suche', { skip }, async t => {
+  const s = await session(t);                         // Start: alles sichtbar
   await s.openConditions(); await s.search();
-  await s.toggle('hideTemp');
+  assert.equal(s.reqs[0].has('zeitarbeit'), false);
   await s.page.click('#btn-reset'); await s.page.waitForTimeout(1200);
-  assert.equal(s.reqs.length, 3);
-  assert.equal(s.reqs[2].has('zeitarbeit'), false);
-  assert.equal(s.reqs[2].get('was'), 'Industriemechaniker');
-  assert.equal(await s.checked('hideTemp'), false);
+  assert.equal(s.reqs.length, 2);
+  assert.equal(s.reqs[1].get('zeitarbeit'), 'false'); assert.equal(s.reqs[1].get('angebotsart'), '1');
+  assert.equal(s.reqs[1].get('was'), 'Industriemechaniker');
+  assert.equal(await s.checked('hideTemp'), true); assert.equal(await s.checked('hideTraining'), true);
+  assert.equal(await s.checked('partTime'), false); assert.equal(await s.checked('fullTime'), true);
 });
 
 test('[simuliert] UI: Suche schlägt fehl -> Fallback auf Testdaten, Schalter löst keinen Neuabruf aus', { skip }, async t => {
@@ -353,13 +357,16 @@ test('[simuliert] UI: Ausbildungs-Neuabruf schlägt fehl -> Schalter springt zur
   assert.match(await s.text(), /Lehrbetrieb/);
 });
 
-test('[simuliert] UI: Reset bei aktivem Ausbildungs-Schalter wiederholt die letzte Suche ohne angebotsart', { skip }, async t => {
-  const s = await session(t);
-  await s.openConditions(); await s.search();
-  await s.toggle('hideTraining');
-  await s.page.click('#btn-reset'); await s.page.waitForTimeout(1200);
-  assert.equal(s.reqs.at(-1).has('angebotsart'), false);
-  assert.equal(await s.checked('hideTraining'), false);
+test('[simuliert] UI: Neue Standardwerte gelten schon bei der ersten Suche (zeitarbeit=false, angebotsart=1, nur Vollzeit)', { skip }, async t => {
+  const s = await session(t, { newDefaults: true });
+  assert.equal(await s.checked('hideTemp'), true); assert.equal(await s.checked('hideTraining'), true);
+  assert.equal(await s.checked('partTime'), false); assert.equal(await s.checked('hideRecruiter'), false);
+  for (const k of ['hideTemp', 'hideTraining', 'fullTime', 'hideShift'])
+    assert.equal(await s.page.locator(`[data-toggle="${k}"]`).evaluate(e => e.classList.contains('active')), true, k + ' sichtbar aktiv');
+  assert.equal(await s.page.locator('[data-toggle="partTime"]').evaluate(e => e.classList.contains('active')), false);
+  await s.search();
+  assert.equal(s.reqs[0].get('zeitarbeit'), 'false'); assert.equal(s.reqs[0].get('angebotsart'), '1');
+  assert.equal(s.reqs[0].has('pav'), false);
 });
 
 test('[simuliert] UI: Zähler „N von M passenden angezeigt“ folgt „Weitere 5“ und „Alle“; verschwindet, wenn alle zu sehen sind', { skip }, async t => {
@@ -456,7 +463,7 @@ test('[simuliert] UI: Ausschlusswörter blenden lokal aus (ohne neue BA-Anfrage)
   assert.doesNotMatch(await s.text(), /Randstad/);
   await s.page.click('#btn-reset'); await s.page.waitForTimeout(1200);
   assert.equal(await s.page.inputValue('#exclude-words'), '');
-  assert.match(await s.text(), /Randstad/);
+  assert.doesNotMatch(await s.text(), /durch Ausschlusswörter/);   // (Randstad fehlt jetzt wegen „ohne Zeitarbeit“ = Standard)
   assert.doesNotMatch(await s.text(), /Ausschlusswörter/);
 });
 
@@ -509,7 +516,7 @@ test('[simuliert] Aufbau: Filter startet zugeklappt mit Kurzübersicht, Treffer 
   assert.equal(await s.page.isVisible('#filter-body'), false);
   assert.equal(await s.page.getAttribute('#filter-header', 'aria-expanded'), 'false');
   assert.equal(await s.page.isVisible('#btn-reset'), false, 'Zurücksetzen nur bei offenem Filter');
-  assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['ohne Schicht/WE'], 'Standard-Filter sichtbar');
+  assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['Vollzeit', 'ohne Schicht/WE', 'ohne Zeitarbeit', 'ohne Ausbildung'], 'Standard-Filter sichtbar');
   await s.search();
   const gap = await s.page.evaluate(() => document.getElementById('results-section').getBoundingClientRect().top - document.getElementById('filter-card').getBoundingClientRect().bottom);
   assert.ok(gap < 40, 'Treffer direkt unter dem Filter: ' + gap);
@@ -518,9 +525,9 @@ test('[simuliert] Aufbau: Filter startet zugeklappt mit Kurzübersicht, Treffer 
   await s.page.click('#filter-summary');                       // Tippen auf die Übersicht öffnet
   assert.equal(await s.page.isVisible('#filter-body'), true);
   assert.equal(await s.page.isVisible('#filter-summary'), false);
-  await s.page.click(TOGGLE('hideTemp'));
+  await s.toggle('hideTemp');
   await s.page.click('#filter-header');
-  assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['ohne Schicht/WE', 'ohne Zeitarbeit'], 'Übersicht folgt den Schaltern');
+  assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['Vollzeit', 'ohne Schicht/WE', 'ohne Ausbildung'], 'Übersicht folgt den Schaltern');
   await s.page.click('#filter-header'); await s.page.reload();
   assert.equal(await s.page.isVisible('#filter-body'), true, 'offen gemerkt');
 });

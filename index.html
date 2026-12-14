@@ -250,7 +250,7 @@
       border-radius: var(--radius-md); padding: 10px var(--space-md);
       cursor: pointer; transition: background .15s, border-color .15s; gap: var(--space-sm);
     }
-    .toggle-item:hover { background: var(--bg-hover); }
+    @media (hover: hover) { .toggle-item:not(.active):hover { background: var(--bg-hover); } }
     .toggle-item.active { background: var(--accent-dim); border-color: var(--accent); }
     .toggle-item__label { font-size: .8rem; font-weight: 500; color: var(--text-secondary); line-height: 1.3; }
     .toggle-item.active .toggle-item__label { color: var(--accent-text); }
@@ -433,7 +433,8 @@
 
     /* Tippen: kein rechteckiges Aufblinken (Android), stattdessen Aufhellen in der Form des Knopfs */
     html { -webkit-tap-highlight-color: transparent; }
-    button:active, a.btn-outline:active, summary:active, .radio-option label:active, .toggle-switch:active, .radius-btn:active, .toggle-item:active { filter: brightness(1.3); }
+    button:active, a.btn-outline:active, summary:active, .radio-option label:active, .radius-btn:active { filter: brightness(1.3); }
+    /* Schalter: kein Aufleuchten beim Tippen (unruhig) – Rückmeldung gibt der Schieber */
 
     /* Konto, Anmeldung, automatische Suchen */
     [hidden] { display: none !important; }
@@ -708,10 +709,10 @@
               <span class="toggle-switch-track"></span>
             </label>
           </div>
-          <div class="toggle-item active" data-toggle="partTime">
+          <div class="toggle-item" data-toggle="partTime">
             <span class="toggle-item__label">Teilzeit</span>
             <label class="toggle-switch">
-              <input type="checkbox" id="t-partTime" checked />
+              <input type="checkbox" id="t-partTime" />
               <span class="toggle-switch-track"></span>
             </label>
           </div>
@@ -732,10 +733,10 @@
               <span class="toggle-switch-track"></span>
             </label>
           </div>
-          <div class="toggle-item" data-toggle="hideTemp">
+          <div class="toggle-item active" data-toggle="hideTemp">
             <span class="toggle-item__label">Zeitarbeit</span>
             <label class="toggle-switch">
-              <input type="checkbox" id="t-hideTemp" />
+              <input type="checkbox" id="t-hideTemp" checked />
               <span class="toggle-switch-track"></span>
             </label>
           </div>
@@ -746,10 +747,10 @@
               <span class="toggle-switch-track"></span>
             </label>
           </div>
-          <div class="toggle-item" data-toggle="hideTraining">
+          <div class="toggle-item active" data-toggle="hideTraining">
             <span class="toggle-item__label">Ausbildung &amp; Praktika</span>
             <label class="toggle-switch">
-              <input type="checkbox" id="t-hideTraining" />
+              <input type="checkbox" id="t-hideTraining" checked />
               <span class="toggle-switch-track"></span>
             </label>
           </div>
@@ -1135,18 +1136,18 @@ const DEFAULTS = Object.freeze({
   radius:        10,
   contract:      'egal',      // 'egal' | 'permanent' | 'fixed_term'
   fullTime:      true,
-  partTime:      true,
+  partTime:      false,     // Standard: nur Vollzeit
   // Schicht/Nacht/Wochenende (Schalter „Ausblenden“ zeigt das Gegenteil an):
   //   false (Standard) = Jobs mit dieser Bedingung 'required' AUSBLENDEN
   //   true             = Alle Jobs inkl. 'required' ANZEIGEN
   showShift:     false,
   showNight:     false,
   // Stellenart ausblenden:
-  //   false (Standard) = diesen Typ NICHT ausblenden
-  //   true             = diesen Typ AUSBLENDEN
-  hideTemp:      false,
+  //   true  = diesen Typ AUSBLENDEN (Standard bei Zeitarbeit und Ausbildung/Praktika)
+  //   false = NICHT ausblenden
+  hideTemp:      true,
   hideRecruiter: false,
-  hideTraining:  false,
+  hideTraining:  true,
   // Suchwort:
   //   false (Standard) = BA-Treffer werden nicht lokal nach dem Suchwort gefiltert (die BA hat schon gesucht)
   //   true             = Suchwort muss in Titel, Firma oder Beschreibung vorkommen

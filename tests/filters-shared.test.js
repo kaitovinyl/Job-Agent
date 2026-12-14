@@ -8,6 +8,9 @@ const { dataset, combos, digest } = require('./tools/filter-cases');
 const golden = require('./fixtures/filter-golden.json');
 const shared = require('../filters.js');
 
+// Basis der Kombinationen = Standardwerte bei Erstellung des Fingerabdrucks (vor 14.12.26)
+const BASE = app => ({ ...app.DEFAULTS, partTime: true, hideTemp: false, hideTraining: false });
+
 test('[lokal] Gemeinsame Filterdatei: Mapping der BA-Stellen unverändert (Fingerabdruck)', () => {
   const app = loadApp();
   const jobs = dataset(app);
@@ -28,7 +31,7 @@ test('[lokal] Gemeinsame Filterdatei: App liefert in allen 831 Filterkombination
   assert.equal(list.length, golden.results.length);
   const diffs = [];
   list.forEach((c, i) => {
-    Object.assign(app.state, app.DEFAULTS, c);
+    Object.assign(app.state, BASE(app), c);
     app.setActive(jobs);
     const ids = app.filterJobs().map(j => j.id);
     if (digest(ids.join(',')) !== golden.results[i].h) diffs.push(`${JSON.stringify(c)}: ${ids.length} statt ${golden.results[i].n}`);
@@ -41,7 +44,7 @@ test('[lokal] Gemeinsame Filterdatei: per require (Server/Node) gleiche Ergebnis
   const jobs = dataset(app);
   const list = combos();
   list.forEach((c, i) => {
-    const st = { ...app.DEFAULTS, ...c };
+    const st = { ...BASE(app), ...c };
     const ids = shared.filterJobs(jobs, st).map(j => j.id);
     assert.equal(digest(ids.join(',')), golden.results[i].h, JSON.stringify(c));
   });
@@ -54,7 +57,7 @@ test('[lokal] Gemeinsame Filterdatei: filterJobs verändert weder Stellenliste n
   const app = loadApp();
   const jobs = dataset(app);
   const before = JSON.stringify(jobs);
-  const st = { ...app.DEFAULTS, hideTraining: true, query: 'x', strictQuery: true };
+  const st = { ...BASE(app), hideTraining: true, query: 'x', strictQuery: true };
   const stBefore = JSON.stringify(st);
   shared.filterJobs(jobs, st);
   assert.equal(JSON.stringify(jobs), before);

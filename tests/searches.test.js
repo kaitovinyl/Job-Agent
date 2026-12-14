@@ -39,7 +39,7 @@ test('[simuliert] Suchen: anlegen, auflisten, Standardwerte und Wunschwörter we
   const s = r.body.search;
   assert.match(s.id, /^[0-9a-f]{16}$/);
   assert.deepEqual(s.filters, { contract: 'permanent', fullTime: true, partTime: false, showShift: false,   // partTime fehlt im Beispiel → Standard (nur Vollzeit)
-    hideTemp: true, hideRecruiter: false, hideTraining: true, strictQuery: false, excludeWords: [] });
+    hideTemp: true, hideRecruiter: true, hideTraining: true, strictQuery: false, excludeWords: [] });   // hideRecruiter fehlt → Standard
   assert.deepEqual(s.wishWords, ['SPS', 'Hydraulik']);
   assert.equal(s.active, true);
   const l = await call({ session: w.a });

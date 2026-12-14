@@ -9,7 +9,7 @@ const golden = require('./fixtures/filter-golden.json');
 const shared = require('../filters.js');
 
 // Basis der Kombinationen = Standardwerte bei Erstellung des Fingerabdrucks (vor 14.12.26)
-const BASE = app => ({ ...app.DEFAULTS, partTime: true, hideTemp: false, hideTraining: false });
+const BASE = app => ({ ...app.DEFAULTS, partTime: true, hideTemp: false, hideRecruiter: false, hideTraining: false });
 
 test('[lokal] Gemeinsame Filterdatei: Mapping der BA-Stellen unverändert (Fingerabdruck)', () => {
   const app = loadApp();

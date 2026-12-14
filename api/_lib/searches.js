@@ -8,7 +8,7 @@ const CONTRACTS = ['egal', 'permanent', 'fixed_term'];
 const BOOL_FILTERS = ['fullTime', 'partTime', 'showShift', 'hideTemp', 'hideRecruiter', 'hideTraining', 'strictQuery'];
 const MAX_EXCLUDE_WORDS = 10;
 const FILTER_DEFAULTS = Object.freeze({ contract: 'egal', fullTime: true, partTime: false, showShift: false,
-  hideTemp: true, hideRecruiter: false, hideTraining: true, strictQuery: false, excludeWords: Object.freeze([]) });
+  hideTemp: true, hideRecruiter: true, hideTraining: true, strictQuery: false, excludeWords: Object.freeze([]) });
 // Felder, deren Änderung die Suche "neu" macht (Ausgangsstand wird beim nächsten Lauf neu erfasst)
 const CRITERIA = ['query', 'location', 'radius', 'filters'];   // Wunschwörter nicht: die ändern nur Highlights
 

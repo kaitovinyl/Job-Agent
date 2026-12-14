@@ -192,7 +192,7 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   assert.deepEqual(post.body, {
     query: 'Elektroniker', location: 'Ulm', radius: 10, name: 'Elektro Ulm', wishWords: 'SPS, KNX',
     filters: { contract: 'permanent', fullTime: true, partTime: false, showShift: false, hideTemp: true,
-      hideRecruiter: false, hideTraining: false, strictQuery: false, excludeWords: ['Vertrieb', 'Lager*'] },
+      hideRecruiter: true, hideTraining: false, strictQuery: false, excludeWords: ['Vertrieb', 'Lager*'] },
   });
   assert.equal(await s.visible('#save-panel'), false);
   const list = await s.page.innerText('#auto-list');

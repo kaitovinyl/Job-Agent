@@ -740,10 +740,10 @@
               <span class="toggle-switch-track"></span>
             </label>
           </div>
-          <div class="toggle-item" data-toggle="hideRecruiter">
+          <div class="toggle-item active" data-toggle="hideRecruiter">
             <span class="toggle-item__label">Arbeits- & Personalvermittlung</span>
             <label class="toggle-switch">
-              <input type="checkbox" id="t-hideRecruiter" />
+              <input type="checkbox" id="t-hideRecruiter" checked />
               <span class="toggle-switch-track"></span>
             </label>
           </div>
@@ -1143,10 +1143,10 @@ const DEFAULTS = Object.freeze({
   showShift:     false,
   showNight:     false,
   // Stellenart ausblenden:
-  //   true  = diesen Typ AUSBLENDEN (Standard bei Zeitarbeit und Ausbildung/Praktika)
+  //   true  = diesen Typ AUSBLENDEN (Standard bei Zeitarbeit, Vermittlung und Ausbildung/Praktika)
   //   false = NICHT ausblenden
   hideTemp:      true,
-  hideRecruiter: false,
+  hideRecruiter: true,
   hideTraining:  true,
   // Suchwort:
   //   false (Standard) = BA-Treffer werden nicht lokal nach dem Suchwort gefiltert (die BA hat schon gesucht)

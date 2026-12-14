@@ -1760,7 +1760,7 @@ function filterLabels(f) {
   if (f.contract === 'fixed_term') l.push('befristet');
   if (f.fullTime && !f.partTime) l.push('Vollzeit');
   if (!f.fullTime && f.partTime) l.push('Teilzeit');
-  if (!f.showShift) l.push('ohne Schicht/Nacht/WE');
+  if (!f.showShift) l.push('ohne Schicht/WE');
   if (f.hideTemp) l.push('ohne Zeitarbeit');
   if (f.hideRecruiter) l.push('ohne Vermittlung');
   if (f.hideTraining) l.push('ohne Ausbildung');

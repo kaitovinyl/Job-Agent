@@ -241,17 +241,17 @@ const many = n => Array.from({ length: n }, () => job());
 test('[simuliert] BA-Abruf: holt alle Seiten, setzt veroeffentlichtseit=28 und die Server-Filter', async () => {
   const pages = [many(100), many(100), many(37)];
   const { f, calls } = fakeFetch(pages);
-  const r = await fetchAllForSearch(search({ filters: { ...FILTER_DEFAULTS, hideTemp: true, hideTraining: true } }), { fetchImpl: f });
+  const r = await fetchAllForSearch(search({ filters: { ...FILTER_DEFAULTS, hideTemp: true, hideTraining: true, hideRecruiter: true } }), { fetchImpl: f });
   assert.equal(r.jobs.length, 237);
   assert.equal(calls.length, 3);
   assert.deepEqual(calls.map(c => c.get('page')), ['1', '2', '3']);
   const c = calls[0];
   assert.equal(c.get('veroeffentlichtseit'), '28'); assert.equal(c.get('size'), '100');
-  assert.equal(c.get('zeitarbeit'), 'false'); assert.equal(c.get('angebotsart'), '1');
+  assert.equal(c.get('zeitarbeit'), 'false'); assert.equal(c.get('angebotsart'), '1'); assert.equal(c.get('pav'), 'false');
   assert.equal(c.get('was'), 'Mechaniker'); assert.equal(c.get('wo'), 'München'); assert.equal(c.get('umkreis'), '30');
   const { f: f2, calls: c2 } = fakeFetch([many(5)]);
   await fetchAllForSearch(search(), { fetchImpl: f2 });
-  assert.equal(c2[0].has('zeitarbeit'), false); assert.equal(c2[0].has('angebotsart'), false);
+  assert.equal(c2[0].has('zeitarbeit'), false); assert.equal(c2[0].has('angebotsart'), false); assert.equal(c2[0].has('pav'), false);
 });
 
 test('[simuliert] BA-Abruf: Seite schlägt zweimal fehl -> ganze Suche fehlgeschlagen; einmal -> Wiederholung klappt', async () => {

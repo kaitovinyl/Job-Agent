@@ -39,6 +39,8 @@ test('[lokal] Personalvermittlung und Ausbildung blenden weiterhin aus', () => {
   assert.equal(run([rec], { ...open, hideRecruiter: true }).length, 0);
   assert.equal(run([tr], { ...open, hideTraining: true }).length, 0);
   assert.equal(run([rec, tr], { ...open }).length, 2);
+  // Fund vom 14.12.26: „Jirschinetz, Mike Arbeitsvermittlung“ rutschte durch
+  assert.equal(run([map({ firma: 'Jirschinetz, Mike Arbeitsvermittlung' })], { ...open, hideRecruiter: true }).length, 0);
 });
 
 test('[lokal] Befristung: "Nur befristet" zeigt nur BEFRISTET', () => {

@@ -29,11 +29,12 @@ async function fetchPage(params, page, fetchImpl) {
   throw lastErr;
 }
 
-// search: { query, location, radius, filters: { hideTemp, hideTraining } }
+// search: { query, location, radius, filters: { hideTemp, hideTraining, hideRecruiter } }
 async function fetchAllForSearch(search, { fetchImpl = fetch, days = DAYS } = {}) {
   const params = { was: search.query, wo: search.location, umkreis: String(search.radius), veroeffentlichtseit: String(days) };
   if (search.filters && search.filters.hideTemp) params.zeitarbeit = 'false';
   if (search.filters && search.filters.hideTraining) params.angebotsart = '1';
+  if (search.filters && search.filters.hideRecruiter) params.pav = 'false';   // private Arbeitsvermittlung (BA-Kennzeichen)
   const jobs = [];
   const seen = new Set();
   let total = 0;

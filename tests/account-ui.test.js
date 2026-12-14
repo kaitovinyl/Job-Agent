@@ -421,6 +421,12 @@ test('[simuliert] Funde: Wischen nach links = nächster Tab, nach rechts = vorhe
     const x = box.x + box.width / 2, y = box.y + 40;
     await s.page.mouse.move(x, y); await s.page.mouse.down(); await s.page.mouse.move(x + dx, y + dy, { steps: 5 }); await s.page.mouse.up();
   };
+  assert.equal(await s.page.isVisible('#funde-hint'), true, 'Hinweis vor dem ersten Wischen');
+  await swipe(-30); assert.equal(await s.page.isVisible('#funde-hint'), true, 'zu kurz: Hinweis bleibt');
+  await swipe(-150); assert.equal(await selectedTab(s), 'vielleicht');
+  assert.equal(await s.page.isVisible('#funde-hint'), false, 'nach dem ersten Wischen weg');
+  await s.page.reload(); await s.page.waitForTimeout(400); await s.page.evaluate(() => { document.getElementById('funde-card').open = true; });
+  assert.equal(await s.page.isVisible('#funde-hint'), false, 'bleibt weg');
   await swipe(-150); assert.equal(await selectedTab(s), 'vielleicht');
   await swipe(-150); assert.equal(await selectedTab(s), 'erledigt');
   await swipe(150); assert.equal(await selectedTab(s), 'vielleicht');

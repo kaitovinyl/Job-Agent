@@ -362,15 +362,16 @@ test('[simuliert] UI: Reset bei aktivem Ausbildungs-Schalter wiederholt die letz
   assert.equal(await s.checked('hideTraining'), false);
 });
 
-test('[simuliert] UI: Zähler "N / M angezeigt" folgt "Weitere 5 anzeigen" und "Alle anzeigen"', { skip }, async t => {
+test('[simuliert] UI: Zähler „N von M passenden angezeigt“ folgt „Weitere 5“ und „Alle“; verschwindet, wenn alle zu sehen sind', { skip }, async t => {
   const s = await session(t); s.bulk = 230;
   await s.openConditions(); await s.search();
-  const info = () => s.page.locator('.shown-info').first().innerText();
-  assert.equal((await info()).trim(), '5 / 230 angezeigt');
+  const infos = () => s.page.locator('.shown-info').allInnerTexts();
+  const passend = Number((await s.text()).match(/(\d+)\s+passende Stellen/)[1]);
+  assert.deepEqual(await infos(), [`5 von ${passend} passenden angezeigt`]);
   await s.page.click('#btn-show-more'); await s.page.waitForTimeout(300);
-  assert.equal((await info()).trim(), '10 / 230 angezeigt');
+  assert.deepEqual(await infos(), [`10 von ${passend} passenden angezeigt`]);
   await s.page.click('#btn-show-all'); await s.page.waitForTimeout(500);
-  assert.equal((await info()).trim(), '100 / 230 angezeigt');
+  assert.deepEqual(await infos(), [], 'alle passenden sichtbar → kein Zähler');
 });
 
 test('[simuliert] UI: Hinweis "Zahlen nicht exakt", solange nicht alle BA-Treffer geladen sind', { skip }, async t => {
@@ -381,13 +382,13 @@ test('[simuliert] UI: Hinweis "Zahlen nicht exakt", solange nicht alle BA-Treffe
   assert.doesNotMatch(await s.page.locator('#results-stats').innerText(), /nicht exakt/);
 });
 
-test('[simuliert] UI: Zähler steht oben und unten (über den Lade-Knöpfen)', { skip }, async t => {
+test('[simuliert] UI: Zähler steht nur unten (über den Lade-Knöpfen), nicht doppelt', { skip }, async t => {
   const s = await session(t); s.bulk = 230;
   await s.openConditions(); await s.search();
-  const infos = await s.page.locator('.shown-info').allInnerTexts();
-  assert.deepEqual(infos.map(x => x.trim()), ['5 / 230 angezeigt', '5 / 230 angezeigt']);
+  assert.equal(await s.page.locator('.shown-info').count(), 1);
   const y = sel => s.page.locator(sel).first().evaluate(e => e.getBoundingClientRect().top);
-  assert.ok(await y('.shown-info >> nth=1') < await y('#btn-load-more'));
+  assert.ok(await y('.shown-info') > await y('.job-card >> nth=-1'), 'unter der letzten Karte');
+  assert.ok(await y('.shown-info') < await y('#btn-load-more'));
 });
 
 test('[simuliert] UI: Lade-Knöpfe stehen nebeneinander in einer Zeile (320 und 412 px Breite)', { skip }, async t => {
@@ -522,4 +523,17 @@ test('[simuliert] Aufbau: Filter startet zugeklappt mit Kurzübersicht, Treffer 
   assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['ohne Schicht/WE', 'ohne Zeitarbeit'], 'Übersicht folgt den Schaltern');
   await s.page.click('#filter-header'); await s.page.reload();
   assert.equal(await s.page.isVisible('#filter-body'), true, 'offen gemerkt');
+});
+
+test('[simuliert] UI: Vermittlungs-Schalter fragt die BA mit pav=false (private Arbeitsvermittlung), AUS erneut ohne; Nachladen behält ihn', { skip }, async t => {
+  const s = await session(t); s.bulk = 230;
+  await s.openConditions(); await s.search();
+  assert.equal(s.reqs[0].has('pav'), false);
+  await s.toggle('hideRecruiter');
+  assert.equal(s.reqs.length, 2); assert.equal(s.reqs[1].get('pav'), 'false'); assert.equal(s.reqs[1].has('page'), false);
+  await s.page.click('#btn-load-more'); await s.page.waitForTimeout(1200);
+  assert.equal(s.reqs.at(-1).get('page'), '2'); assert.equal(s.reqs.at(-1).get('pav'), 'false');
+  await s.toggle('hideRecruiter');
+  assert.equal(s.reqs.at(-1).has('pav'), false);
+  assert.match(await s.page.innerText('[data-toggle="hideRecruiter"]'), /Arbeits- & Personalvermittlung/);
 });

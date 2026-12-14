@@ -36,6 +36,11 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 - 13.12.26: „nur diese anzeigen“ zeigt gezielt nur die Ausgeblendeten (Wort markiert); im Anzeigentext werden
   Ausschlusswörter farbig markiert, verneinte grau durchgestrichen, mit Anzahl (blenden dort nicht aus).
 
+## ✅ „ohne Vermittlung“ nutzt das BA-Kennzeichen – erledigt 14.12.26
+- Anlass: Fund „Jirschinetz, Mike Arbeitsvermittlung“ trotz Filter (Erkennung nur über Wörter im Firmennamen, „Arbeitsvermittlung“ fehlte).
+- Jetzt: BA-Parameter `pav=false` (private Arbeitsvermittlung, live geprüft: Industriemechaniker Berlin 218 → 143) in App und automatischer Suche; Wortliste ergänzt.
+- Schon gespeicherte Funde bleiben stehen (bei Bedarf in den Papierkorb).
+
 ## ✅ Test „neue Stellen melden“ – erledigt 13.12.26
 - 13.12.26 16:19 (automatischer Lauf, Production): echte neue Stelle bei „Test 1“ gemeldet, Link auf
   https://job-agent-two-nu.vercel.app/#funde. Dabei gefunden: „/Std.“ war in Telegram ein antippbarer Bot-Befehl → jetzt „€ pro Std.“.

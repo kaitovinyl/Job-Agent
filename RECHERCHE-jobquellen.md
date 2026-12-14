@@ -48,6 +48,37 @@ Einschränkung: Es wurden nur 3 Suchwörter geprüft. Große Firmen nennen Stell
 | Einzelne Behörden (bpb, Auswärtiges Amt, Unis) | RSS-Feeds | für Mechanik-Berufe kaum relevant |
 | Städte/Stadtwerke | je nach Bewerbersystem (siehe Abschnitt 3) | je Arbeitgeber prüfen |
 
+## 4b. Prüfung 14.12.26: BSR, Siemens, große Entsorger
+
+Regel (Nutzer, 14.12.26): kostenlos, keine nicht erneuerbaren Limits (Monatslimits ok);
+Firmen ohne Einbindungsmöglichkeit werden ignoriert.
+
+BA-Abdeckung live gemessen (Suchwort = Firmenname, nur „Arbeit“):
+
+| Arbeitgeber | In der BA? | Einbindung möglich? | Ergebnis |
+|---|---|---|---|
+| **Siemens AG** | **ja**: 281 Stellen „Siemens AG“ + 190 „Siemens Energy“ in den ersten 1.000 von 2.741 Treffern (ohne Zeitarbeit/Vermittlung) | keine dokumentierte Schnittstelle (Portal jobs.siemens.com) | **kein Kandidat**: kommt schon über die BA |
+| **BSR** (Berliner Stadtreinigung) | **nein** (0 eigene Treffer) | unklar: Bewerbung über Online-Formular auf bsr.de, Bewerbersystem nicht ermittelbar (bsr.de von hier nicht erreichbar); ca. 11–13 offene Stellen laut Jobbörsen, darunter Kfz-Mechatroniker | **offen**: nur Kandidat, falls bsr.de einen Feed hat |
+| Remondis | ja (viele Gesellschaften, z. B. REMONDIS Süd 34) | eigenes Portal remondis-karriere.de, keine Schnittstelle gefunden | über BA abgedeckt |
+| Veolia | ja (z. B. Veolia Umweltservice Ost 25) | keine gefunden | über BA abgedeckt |
+| ALBA | ja (ALBA plc & Co. KG 78) | keine gefunden | über BA abgedeckt |
+| PreZero | ja (PreZero Deutschland 92) | keine gefunden | über BA abgedeckt |
+| Stadtreinigung Hamburg | ja (ca. 20) | – | über BA abgedeckt |
+| FES Frankfurt | ja (ca. 19) | – | über BA abgedeckt |
+| AWM München | nicht gefunden (evtl. unter „Landeshauptstadt München“) | – | ignoriert |
+
+## 4c. Adzuna: Nachteile (Bedingungen nicht im Original gelesen – developer.adzuna.com hier nicht erreichbar)
+
+| Punkt | Stand laut Sekundärquellen | Bewertung nach Regel |
+|---|---|---|
+| Kosten | Schlüssel kostenlos; Bedingungen sprechen von „Evaluation“ bzw. Lizenz nach 14-Tage-Test bei **kommerzieller** Nutzung | private Nutzung vermutlich ok – **vor Einbau im Original prüfen** |
+| Limits | 25/Minute, 250/Tag, 1.000/Woche, 2.500/Monat (erneuern sich) | **regelkonform**; Bedarf ca. 30/Tag |
+| Pflicht-Hinweis | Wort „Adzuna“ bzw. „Jobs by Adzuna“ mit Link an jeder Anzeige | auch in Telegram nötig |
+| Links | Stellen-Links laufen über Adzuna-Weiterleitung (mit Kennung) | kein direkter Link zur Firma |
+| Daten | Beschreibung meist gekürzt; keine BA-Kennzeichen Zeitarbeit/Vermittlung; Gehalt teils geschätzt | Filter „ohne Zeitarbeit/Vermittlung“ nur über Wörter |
+| Doppelte Stellen | sammelt u. a. Stellen, die auch in der BA stehen | Doppelerkennung nötig |
+| Speichern | Regeln zum Zwischenspeichern unklar | Funde-Speicher (Redis) prüfen |
+
 ## 5. Empfehlung
 
 1. **Erst messen, dann bauen:** Für 3–5 Wunsch-Arbeitgeber (z. B. BMW, MAN, MTU, Stadtwerke München)
@@ -60,6 +91,9 @@ Voraussetzung für alles: Die App muss doppelte Stellen aus verschiedenen Quelle
 (gleicher Titel + Firma + Ort), sonst meldet Telegram dieselbe Stelle zweimal.
 
 ## Quellen
+- [Adzuna-Bedingungen, Zusammenfassung in Entwicklerprojekt (Sekundärquelle)](https://github.com/ghalynho10/JobHunt/pull/91), [Adzuna-Lizenz-Hinweise (Fokals)](https://www.fokals.com/blog/licensing-job-postings-data-to-display-in-a-product)
+- [Siemens Jobs](https://www.siemens.com/jobs/en/), [Remondis Karriere](https://www.remondis-karriere.de/en/about-us/company-profile/)
+- [BSR Kfz-Mechatroniker (StudySmarter)](https://talents.studysmarter.de/companies/berliner-stadtreinigung-bsr/kfz-mechatronikerinnen-kfz-mechatroniker-w-m-d-2466371/), [BSR Stellen (Glassdoor)](https://www.glassdoor.com/Jobs/Berliner-Stadtreinigungsbetriebe-Bsr-Berlin-Jobs-EI_IE934216.0,36_IL.37,43_IM1020.htm)
 - [Adzuna API Nutzungsbedingungen](https://developer.adzuna.com/docs/terms_of_service), [Adzuna Suche](https://developer.adzuna.com/docs/search)
 - [Jooble REST API](https://de.jooble.org/api/about)
 - [Arbeitnow Job Board API](https://www.arbeitnow.com/blog/job-board-api)

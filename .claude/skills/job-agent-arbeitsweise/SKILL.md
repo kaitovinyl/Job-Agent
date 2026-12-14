@@ -42,6 +42,13 @@ Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. 
   kein force-push). Achtung: Gespeicherte Daten (Redis) werden dabei nicht zurückgesetzt.
 - Nach dem Push prüfen, dass der Remote-Hash dem lokalen entspricht, und dem Nutzer den Hash nennen.
 
+## Neue Jobquellen (Regel vom 14.12.26)
+- Plattformen und Firmen-Schnittstellen müssen in erster Linie **kostenlos** sein.
+- **Keine Limits, die sich nicht erneuern** (z. B. einmaliges Probe-Kontingent, befristeter Test-Zugang).
+  Limits, die sich regelmäßig erneuern (pro Tag, Woche, Monat), sind in Ordnung, wenn unser Bedarf darunter bleibt.
+- Firmen ohne Möglichkeit zur Einbindung (keine offizielle oder stabile öffentliche Schnittstelle) werden nicht weiter verfolgt.
+- Vor dem Einbau messen, ob die Quelle Stellen bringt, die die BA nicht schon liefert.
+
 ## Backlog
 - `BACKLOG.md` im Repo pflegen. Beim Anbinden neuer Job-Plattformen die Einträge prüfen und dem Nutzer
   anmerken, wenn eine Plattform etwas anbietet, das dort als offen steht (z. B. Reise-/Rufbereitschaft).

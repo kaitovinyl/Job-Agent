@@ -58,7 +58,7 @@ BA-Abdeckung live gemessen (Suchwort = Firmenname, nur „Arbeit“):
 | Arbeitgeber | In der BA? | Einbindung möglich? | Ergebnis |
 |---|---|---|---|
 | **Siemens AG** | **ja**: 281 Stellen „Siemens AG“ + 190 „Siemens Energy“ in den ersten 1.000 von 2.741 Treffern (ohne Zeitarbeit/Vermittlung) | keine dokumentierte Schnittstelle (Portal jobs.siemens.com) | **kein Kandidat**: kommt schon über die BA |
-| **BSR** (Berliner Stadtreinigung) | **nein** (0 eigene Treffer) | unklar: Bewerbung über Online-Formular auf bsr.de, Bewerbersystem nicht ermittelbar (bsr.de von hier nicht erreichbar); ca. 11–13 offene Stellen laut Jobbörsen, darunter Kfz-Mechatroniker | **offen**: nur Kandidat, falls bsr.de einen Feed hat |
+| **BSR** (Berliner Stadtreinigung) | **nein** (0 eigene Treffer) | nein: Concludis + interner BSR-Server, kein öffentlicher Feed (siehe 4d) | **ignoriert**; Ersatz: BSR-Job-Alert per E-Mail |
 | Remondis | ja (viele Gesellschaften, z. B. REMONDIS Süd 34) | eigenes Portal remondis-karriere.de, keine Schnittstelle gefunden | über BA abgedeckt |
 | Veolia | ja (z. B. Veolia Umweltservice Ost 25) | keine gefunden | über BA abgedeckt |
 | ALBA | ja (ALBA plc & Co. KG 78) | keine gefunden | über BA abgedeckt |
@@ -67,17 +67,33 @@ BA-Abdeckung live gemessen (Suchwort = Firmenname, nur „Arbeit“):
 | FES Frankfurt | ja (ca. 19) | – | über BA abgedeckt |
 | AWM München | nicht gefunden (evtl. unter „Landeshauptstadt München“) | – | ignoriert |
 
-## 4c. Adzuna: Nachteile (Bedingungen nicht im Original gelesen – developer.adzuna.com hier nicht erreichbar)
+## 4c. Adzuna: Bedingungen im Original gelesen (14.12.26)
 
-| Punkt | Stand laut Sekundärquellen | Bewertung nach Regel |
+Quelle: developer.adzuna.com/docs/terms_of_service und /docs/search (Zugriff nach Netzwerkfreigabe).
+
+| Punkt | Wortlaut / Befund | Bewertung nach Regel |
 |---|---|---|
-| Kosten | Schlüssel kostenlos; Bedingungen sprechen von „Evaluation“ bzw. Lizenz nach 14-Tage-Test bei **kommerzieller** Nutzung | private Nutzung vermutlich ok – **vor Einbau im Original prüfen** |
-| Limits | 25/Minute, 250/Tag, 1.000/Woche, 2.500/Monat (erneuern sich) | **regelkonform**; Bedarf ca. 30/Tag |
-| Pflicht-Hinweis | Wort „Adzuna“ bzw. „Jobs by Adzuna“ mit Link an jeder Anzeige | auch in Telegram nötig |
-| Links | Stellen-Links laufen über Adzuna-Weiterleitung (mit Kennung) | kein direkter Link zur Firma |
-| Daten | Beschreibung meist gekürzt; keine BA-Kennzeichen Zeitarbeit/Vermittlung; Gehalt teils geschätzt | Filter „ohne Zeitarbeit/Vermittlung“ nur über Wörter |
-| Doppelte Stellen | sammelt u. a. Stellen, die auch in der BA stehen | Doppelerkennung nötig |
-| Speichern | Regeln zum Zwischenspeichern unklar | Funde-Speicher (Redis) prüfen |
+| Erlaubte Nutzung | „Personal job search“ ist ausdrücklich erlaubt | passt |
+| Kosten | „free API key … no payment details required. The free tier is intended for evaluating the API.“ Bezahlpläne für private Nutzung mit mehr Volumen | kostenlos, aber als „zum Testen“ bezeichnet; **keine** Befristung genannt |
+| Limits | „shown in your account. We may vary limits from time to time.“ Zahlen stehen **nicht** auf der Seite | erst nach Registrierung prüfbar, ob sie sich erneuern (Sekundärquellen: pro Tag/Woche/Monat) |
+| 14-Tage-Test | gilt nur für Firmen, Behörden und Hochschulen | betrifft private Nutzung nicht |
+| Pflicht-Hinweis | jede angezeigte Stelle mit „Adzuna“, verlinkt auf die Landesseite (adzuna.de) | in App und Telegram umsetzbar (Pixelgröße ist für Telegram nicht wörtlich umsetzbar) |
+| Kontakt-Verbot | keine Kontaktaufnahme zu Datenlieferanten (Jobbörsen) über die Daten | normale Bewerbung ist davon nicht betroffen |
+| Ende | bei Kündigung alle Adzuna-Daten sofort entfernen | betrifft gespeicherte Funde |
+| Mehrere Konten | verboten | ein Schlüssel für alle |
+| Beschreibung | „we currently only provide a snipped of the job description“ | nur Anriss, kein voller Anzeigentext |
+| Links | `redirect_url` über adzuna.co.uk/…/land/ad/… | Link läuft über Adzuna |
+| Freunde | Bedingungen sagen nichts dazu; „personal job search“ für ein kleines privates Tool | Graubereich, bei Bedarf bei Adzuna nachfragen |
+
+## 4d. BSR: Bewerbersystem geprüft (14.12.26)
+
+- Die Karriereseite bsr.de ist eine Web-App (CMS Scrivito). Bewerbungen laufen über **Concludis** (`bsr.concludis.de`).
+- Die Stellenliste lädt die Seite von einem **internen** BSR-Server (`umstellen.bsr.de`), der nicht für Fremdnutzung gedacht
+  und nicht dokumentiert ist. Ein öffentlicher Feed (RSS/XML/JSON) ist auf der Seite nicht verlinkt.
+- Ob Concludis für die BSR einen öffentlichen Stellen-Export anbietet, ist nicht prüfbar (`bsr.concludis.de` nicht freigegeben);
+  solche Exporte richtet in der Regel der Kunde (BSR) für bestimmte Jobbörsen ein.
+- **Ergebnis nach Regel: keine offizielle Einbindung möglich → ignorieren.**
+- Ersatz ohne Programmierung: Die BSR bietet einen **Job-Alert per E-Mail** (bsr.de/job-alert).
 
 ## 5. Empfehlung
 

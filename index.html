@@ -222,18 +222,18 @@
     }
 
     /* Radio-Gruppe */
-    .radio-group { display: flex; gap: 6px; flex-wrap: nowrap; }
-    .radio-option { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+    .radio-group { display: flex; gap: var(--space-sm); flex-wrap: nowrap; }
+    .radio-option { position: relative; flex: 1 1 0; min-width: 0; display: flex; }
     .radio-option input[type="radio"] { position: absolute; opacity: 0; width: 0; height: 0; }
     .radio-option label {
-      display: flex; align-items: center; justify-content: center; text-align: center; width: 100%; padding: 7px 10px;
-      background: var(--bg-input); border: 1px solid var(--border); border-radius: 18px;
+      display: flex; align-items: center; justify-content: center; text-align: center; width: 100%; padding: 8px 4px;
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-md);
       font-size: .8125rem; font-weight: 500; color: var(--text-secondary);
       cursor: pointer; transition: all .15s; line-height: 1.25;
     }
     .radio-option input[type="radio"]:checked + label {
       background: var(--accent-dim); border-color: var(--accent);
-      color: var(--accent-text); /* gleiche Schriftstärke: sonst wird der Knopf breiter und bricht um */
+      color: var(--accent-text); font-weight: 600;   /* wie die Umkreis-Knöpfe */
     }
 
     /* Toggle-Grid */
@@ -418,7 +418,12 @@
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
 
     .exclude-input { padding-left: 12px; }
-    .exclude-hint { font-size: .8125rem; color: var(--text-muted); margin-top: 8px; line-height: 1.45; }
+    .exclude-hint { font-size: .8125rem; color: var(--text-muted); margin-top: 6px; line-height: 1.45; }
+    .exclude-hint summary { display: inline-block; list-style: none; cursor: pointer; color: var(--accent-text); font-weight: 600;
+      padding: 6px 8px; margin-left: -8px; border-radius: var(--radius-md); }
+    .exclude-hint summary::-webkit-details-marker { display: none; }
+    .exclude-hint[open] summary span { display: inline-block; transform: rotate(180deg); }
+    .exclude-hint p { margin-top: 2px; }
     .exclude-hint ul { margin: 6px 0 0; padding-left: 1.1em; display: grid; gap: 4px; }
     .exclude-hint b { color: var(--text-secondary); font-weight: 600; }
     .excluded-note { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
@@ -429,7 +434,13 @@
 
     /* Tippen: kein rechteckiges Aufblinken (Android), stattdessen Aufhellen in der Form des Knopfs */
     html { -webkit-tap-highlight-color: transparent; }
-    button:active, a.btn-outline:active, summary:active, .radio-option label:active, .radius-btn:active { filter: brightness(1.3); }
+    /* Rückmeldung beim Antippen und Halten: die ganze Fläche des Knopfs wird heller/dunkler (nicht nur die Schrift).
+       Gilt für jeden <button> – auch künftige – sowie Link-Knöpfe, Auswahlfelder und aufklappbare Zeilen. */
+    :root { --press: color-mix(in srgb, var(--text-primary) 16%, transparent); }
+    button:not(:disabled):active, a.btn-outline:active, summary:active, .radio-option label:active {
+      box-shadow: inset 0 0 0 100vmax var(--press);
+    }
+    .link-btn { border-radius: var(--radius-md); }
     /* Schalter: kein Aufleuchten beim Tippen (unruhig) – Rückmeldung gibt der Schieber */
 
     /* Konto, Anmeldung, automatische Suchen */
@@ -483,9 +494,17 @@
     .chip--auto { color: var(--text-secondary); }
     .chip--warn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
     .fund__title::after { content: ' ↗'; font-weight: 400; color: var(--text-muted); }
-    .desc-btn { cursor: pointer; font-family: inherit; color: var(--accent-text); }
+    /* Anzeigentext: eigener Knopf an fester Stelle unter den Chips; aufgeklappt bleibt er beim Lesen oben stehen (zum Zuklappen) */
+    .desc-wrap { margin-top: 8px; }
+    .desc-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; cursor: pointer; font-family: inherit;
+      font-size: .8125rem; font-weight: 600; color: var(--accent-text); background: var(--accent-dim);
+      border: 1px solid var(--accent); border-radius: var(--radius-md); }
+    .desc-btn[aria-expanded="true"] { position: sticky; top: 8px; z-index: 5; background: var(--bg-card);
+      box-shadow: var(--shadow-md), inset 0 0 0 100vmax var(--accent-dim); }
+    .desc-btn[aria-expanded="true"] .desc-btn__chev { transform: rotate(180deg); }
+    .desc-btn__chev { display: inline-block; transition: transform .15s; }
     .desc { white-space: pre-line; font-size: .8125rem; line-height: 1.45; color: var(--text-secondary); margin-top: 8px; padding: 8px 10px;
-      background: var(--bg-input); border-radius: var(--radius-md); max-height: 60vh; overflow: auto; overflow-wrap: anywhere; }
+      background: var(--bg-input); border-radius: var(--radius-md); overflow-wrap: anywhere; }
     .desc__flags { font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
     .desc__flags--warn { color: var(--amber); }
     .desc__xw { color: var(--amber); margin-bottom: 6px; }
@@ -550,7 +569,7 @@
     /* Responsive */
     @media (max-width: 400px) {
       .toggle-grid { grid-template-columns: 1fr; }
-      .radius-btn { font-size: .75rem; padding: 7px 2px; }
+      .radius-btn, .radio-option label { font-size: .75rem; padding: 7px 2px; }
     }
     @media (min-width: 521px) { .app { padding-top: var(--space-lg); } }
   </style>
@@ -794,14 +813,15 @@
         <p class="filter-section__title"><label for="exclude-words">Ausschlusswörter</label></p>
         <input class="input-field exclude-input" id="exclude-words" type="text" autocomplete="off"
                placeholder="z. B. Vertrieb, Außendienst, Lager*" />
-        <div class="exclude-hint">
+        <details class="exclude-hint" id="exclude-hint">
+          <summary>ⓘ So funktionieren Ausschlusswörter <span aria-hidden="true">▾</span></summary>
           <p>Stellen mit diesen Wörtern im Titel, Firmennamen oder Beruf werden ausgeblendet. Mehrere Wörter mit Komma trennen.</p>
           <ul>
             <li><b>Lager</b> trifft nur das ganze Wort „Lager“, nicht „Lagerist“.</li>
             <li><b>Lager*</b> – der Stern steht für „beliebig weiter“: trifft „Lager“, „Lagerist“, „Lagerhalle“. Er wirkt nur am Wortende: „Hochregallager“ bleibt sichtbar.</li>
             <li>Steht <b>kein, keine, ohne</b> oder <b>nicht</b> direkt davor („keine Lagerarbeit“), wird die Stelle <b>nicht</b> ausgeblendet.</li>
           </ul>
-        </div>
+        </details>
       </div>
 
     </div><!-- /filter-body -->
@@ -1310,12 +1330,13 @@ function renderCard(job) {
   const warns = buildTags(job).filter(t => /^tag--(temp|recruit|training|cond-req)$/.test(t.css))
     .map(t => `<span class="chip chip--warn">${escHtml(t.text)}</span>`);
   const ref = resultRef(job);
-  if (ref) { resultJobs.set(ref, job); chips.push(descButton(ref)); }
+  if (ref) resultJobs.set(ref, job);
   return `
     <article class="job-card"${ref ? ` data-ref="${escHtml(ref)}" data-km="${escHtml(job.distanceKm)}"` : ''}>
       <a class="fund__title" href="${escHtml(httpUrl(job.sourceUrl))}" target="_blank" rel="noopener noreferrer">${markIfExcluded(job.title)}</a>
       <div class="fund__line">${markIfExcluded(job.company)} · ${escHtml(job.location)}${typeof job.distanceKm === 'number' && job.fromBA ? ` · ${escHtml(job.distanceKm)} km` : ''}</div>
       ${chips.length || warns.length ? `<div class="fund__chips">${chips.join('')}${warns.join('')}</div>` : ''}
+      ${ref ? descButton(ref) : ''}
       ${job.profession ? `<div class="fund__line${d.professionMismatch ? ' fund__line--warn' : ''}">Beruf laut BA: ${markIfExcluded(job.profession)}</div>` : ''}
       ${!job.fromBA && job.description ? `<div class="fund__line">${escHtml(job.description)}</div>` : ''}
       ${excludedMark(job)}
@@ -2090,11 +2111,10 @@ function fundCard(f) {
   ];
   if (f.pay === undefined) chips.length = 0;   // alte Funde ohne Zusatzinfos
   // Herkunft vorne: selbst gemerkt oder von der automatischen Suche gefunden
-  chips.unshift(f.manual ? '<span class="chip chip--manual" title="Aus der manuellen Suche gemerkt">🔍 manuell</span>'
+  chips.unshift(f.manual ? '<span class="chip chip--manual" title="Aus der manuellen Suche gemerkt">🖐 manuell</span>'
     : '<span class="chip chip--auto" title="Von der automatischen Suche gefunden">🤖 automatisch</span>');
   if (f.temp) chips.push('<span class="chip chip--warn">Zeitarbeit (laut BA)</span>');
   if (f.agency) chips.push('<span class="chip chip--warn">Private Vermittlung (laut BA)</span>');
-  chips.push(descButton(f.refnr));
   const hl = (f.highlights || []).length
     ? esc(f.highlights.map(h => HL_TEXT[h] || h).join(' · ')) + ((f.wishHits || []).length ? ` (${esc(f.wishHits.join(', '))})` : '') : '';
   const meta = [hl, esc(ageText(f.publishedAt)), 'Suche: ' + esc((f.searchNames || []).join(', '))].filter(Boolean).join(' · ');
@@ -2103,6 +2123,7 @@ function fundCard(f) {
         <a class="fund__title" href="${esc(safeLink(f.link))}" target="_blank" rel="noopener noreferrer">${f.hl ? '⭐ ' : ''}${esc(f.title)}</a>
         <div class="fund__line">${esc(f.company)} · ${esc(f.location)}${typeof f.distanceKm === 'number' ? ` · ${esc(f.distanceKm)} km` : ''}</div>
         <div class="fund__chips">${chips.join('')}</div>
+        ${descButton(f.refnr)}
         ${f.profession ? `<div class="fund__line${f.professionMismatch ? ' fund__line--warn' : ''}">Beruf laut BA: ${esc(f.profession)}</div>` : ''}
         ${f.status === 'papierkorb' && f.trashedAt ? `<div class="fund__line">Wird am ${esc(new Date((f.trashedAt + 30 * 86400) * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }))} gelöscht.</div>` : ''}
         <div class="fund__foot">
@@ -2200,7 +2221,7 @@ function loadDetail(ref) {
   return detailCache.get(ref);
 }
 function descButton(ref) {
-  return `<button class="chip desc-btn" type="button" data-desc="${esc(ref)}" aria-expanded="false">📄 Anzeigentext</button>`;
+  return `<div class="desc-wrap"><button class="desc-btn" type="button" data-desc="${esc(ref)}" aria-expanded="false">📄 Anzeigentext <span class="desc-btn__chev" aria-hidden="true">▾</span></button></div>`;
 }
 // Die BA liefert Markdown-Zeichen mit („## Überschrift“, „Elektriker\\*in“, „**fett**“) – für die Anzeige entfernen
 const cleanDesc = t => String(t || '').replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1')
@@ -2240,10 +2261,15 @@ function fillDesc(box, d, words = []) {
 document.addEventListener('click', async e => {
   const btn = e.target.closest('button[data-desc]');
   if (!btn) return;
-  const ref = btn.dataset.desc, row = btn.closest('.fund__chips');
-  let box = row.nextElementSibling && row.nextElementSibling.classList.contains('desc') ? row.nextElementSibling : null;
-  if (box && !box.hidden) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
-  if (!box) { box = document.createElement('div'); box.className = 'desc'; row.after(box); }
+  const ref = btn.dataset.desc, wrap = btn.closest('.desc-wrap');
+  let box = wrap.querySelector('.desc');
+  if (box && !box.hidden) {
+    box.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    // Beim Zuklappen weit unten im Text: zurück zur Karte, damit man nicht im Leeren steht
+    if (wrap.getBoundingClientRect().top < 0) wrap.closest('.fund, .job-card').scrollIntoView({ block: 'start' });
+    return;
+  }
+  if (!box) { box = document.createElement('div'); box.className = 'desc'; wrap.append(box); }
   box.hidden = false; btn.setAttribute('aria-expanded', 'true');
   const stored = funde.find(f => f.refnr === ref && f.description);
   const words = descWords(btn, ref);

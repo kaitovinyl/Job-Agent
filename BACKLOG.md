@@ -15,6 +15,13 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
   Doku-Seiten (Hobby-Plan, Fair-Use) nicht eindeutig. Nutzungsbedingungen / Fair-Use-Regeln von Vercel selbst lesen.
   Geprüfte Mengengrenzen (Hobby): 4 CPU-Stunden, 1 Mio. Funktionsaufrufe pro Monat.
 
+## Knopf „Jetzt prüfen & senden“ (manueller echter Lauf)
+- **Stand:** Am 14.12.26 aus der App entfernt. Es gibt nur noch die „Testsuche“ (prüft, speichert nichts, sendet nichts).
+  Echte Meldungen kommen nur mit den automatischen Läufen (ca. 6 und 16 Uhr).
+- **Wiederaufnahme, falls gewünscht:** Knopf, der sofort einen echten Lauf startet (speichert Funde, sendet Telegram).
+  Die Schnittstelle dafür (`/api/notify` ohne Probelauf) besteht weiterhin; nur der Knopf fehlt.
+  Früherer Code: Git-Historie vor Commit `623ba86`.
+
 ## Telegram-Nachrichten: Link zur App
 - **Wunsch:** Jede Benachrichtigung enthält zusätzlich einen Link zur App (Seite mit den Funden des Laufs),
   neben den Links zu den einzelnen Originalanzeigen.

@@ -384,7 +384,15 @@ test('[simuliert] Pausieren/Fortsetzen ändert die Breite der Knöpfe nicht', { 
 test('[simuliert] Kopf ohne Koffer-Symbol; Ausschlusswörter-Hilfe erklärt Komma, ganzes Wort, Stern und Verneinung', { skip }, async t => {
   const s = await session(t);
   assert.equal(await s.page.locator('.header__icon, .header svg path[d^="M20 7h-4V5"]').count(), 0);
+  // Hilfe ist eingeklappt (nur die Zeile „ⓘ So funktionieren …“), auf Antippen auf und wieder zu
+  assert.equal(await s.page.evaluate(() => document.getElementById('exclude-hint').open), false);
+  assert.equal(await s.page.isVisible('.exclude-hint ul'), false);
+  assert.match(await s.page.innerText('.exclude-hint summary'), /So funktionieren Ausschlusswörter/);
+  await s.page.click('.exclude-hint summary');
+  assert.equal(await s.page.isVisible('.exclude-hint ul'), true);
   const h = await s.page.innerText('.exclude-hint');
+  await s.page.click('.exclude-hint summary');
+  assert.equal(await s.page.isVisible('.exclude-hint ul'), false);
   assert.match(h, /Komma trennen/); assert.match(h, /nicht „Lagerist“/);
   assert.match(h, /Lager\* – der Stern steht für „beliebig weiter“/); assert.match(h, /„Hochregallager“ bleibt sichtbar/);
   assert.match(h, /kein, keine, ohne oder nicht/);
@@ -550,12 +558,101 @@ test('[simuliert] Arbeitsvertrag: drei Knöpfe in einer Zeile, Text einzeilig be
   }
 });
 
-test('[simuliert] Tippen: kein rechteckiges Aufblinken (tap-highlight transparent), Rückmeldung per Aufhellen', { skip }, async t => {
+test('[simuliert] Tippen: kein rechteckiges Aufblinken (tap-highlight transparent)', { skip }, async t => {
   const s = await session(t, { loggedIn: false });
   const c = await s.page.evaluate(() => getComputedStyle(document.querySelector('#btn-search')).webkitTapHighlightColor);
   assert.equal(c, 'rgba(0, 0, 0, 0)');
-  const rule = await s.page.evaluate(() => [...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules]; } catch { return []; } }).some(r => /button:active/.test(r.selectorText || '') && /brightness/.test(r.style.filter)));
-  assert.ok(rule, 'Aufhell-Regel für :active fehlt');
+});
+
+// Gedrückt halten: Fläche des Knopfs bekommt eine Tönung (inset-Schatten über die ganze Fläche), Bild ändert sich
+async function pressDiff(page, sel) {
+  const el = page.locator(sel).first();
+  await el.scrollIntoViewIfNeeded();
+  const b = await el.boundingBox();
+  const px = () => page.screenshot({ clip: { x: Math.floor(b.x), y: Math.floor(b.y), width: Math.ceil(b.width), height: Math.ceil(b.height) } });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  const before = await page.evaluate(([s]) => getComputedStyle(document.querySelector(s)).boxShadow, [sel]);
+  const a = await px();
+  await page.mouse.down();
+  const during = await page.evaluate(([s]) => getComputedStyle(document.querySelector(s)).boxShadow, [sel]);
+  const d = await px();
+  await page.mouse.move(b.x + b.width / 2, b.y - 200);   // weg vom Knopf loslassen: kein Klick, nichts wird ausgelöst
+  await page.mouse.up();
+  return { before, during, changed: !a.equals(d) };
+}
+
+test('[simuliert] Knöpfe geben beim Antippen und Halten Rückmeldung über die ganze Fläche – auch künftige Knöpfe', { skip }, async t => {
+  const s = await session(t, { searches: [sample()], funde: [{ ...FUNDE[0], refnr: 'P-1' }] });
+  await s.openAuto();
+  await s.page.evaluate(() => {   // ein „künftiger“ Knopf ohne eigene Regeln
+    const b = document.createElement('button'); b.id = 'neu-x'; b.className = 'btn-secondary'; b.textContent = 'Neu'; document.querySelector('.app').prepend(b);
+    const c = document.createElement('button'); c.id = 'neu-y'; c.textContent = 'Roh'; document.querySelector('.app').prepend(c);
+  });
+  const sels = ['.auto-item [data-act="edit"]', '.auto-item [data-act="toggle"]', '.auto-item [data-act="delete"]', '#btn-dry',
+    '#btn-search', '.radius-btn[data-radius="25"]', 'label[for="c-perm"]', '.fund[data-ref="P-1"] button[data-desc]', '#neu-x', '#neu-y'];
+  for (const sel of sels) {
+    if (sel === 'label[for="c-perm"]' && !(await s.page.isVisible(sel))) await s.page.click('#filter-header');
+    const r = await pressDiff(s.page, sel);
+    assert.match(r.during, /inset/, `${sel}: keine Flächen-Rückmeldung (${r.during})`);
+    assert.notEqual(r.during, r.before, sel);
+    assert.ok(r.changed, `${sel}: sichtbar keine Änderung`);
+  }
+  // Schalter bleiben ruhig (Wunsch 13.12.26)
+  const tg = await s.page.evaluate(() => { const st = [...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules]; } catch { return []; } });
+    return st.filter(r => /:active/.test(r.selectorText || '') && /toggle/.test(r.selectorText)).length; });
+  assert.equal(tg, 0);
+  // gesperrter Knopf reagiert nicht
+  await s.page.evaluate(() => { document.getElementById('neu-x').disabled = true; });
+  const r = await pressDiff(s.page, '#neu-x');
+  assert.doesNotMatch(r.during, /inset/);
+});
+
+test('[simuliert] Arbeitsvertrag-Knöpfe sehen aus wie die Umkreis-Knöpfe (Form, Abstand, Schrift, Auswahl)', { skip }, async t => {
+  const s = await session(t, { loggedIn: false });
+  for (const w of [360, 412]) {
+    await s.page.setViewportSize({ width: w, height: 900 });
+    await s.page.click('label[for="c-perm"]');
+    await s.page.mouse.move(0, 0); await s.page.waitForTimeout(300);   // Farbübergang abwarten
+    const st = await s.page.evaluate(() => {
+      const pick = el => { const c = getComputedStyle(el); return { radius: c.borderTopLeftRadius, pad: c.paddingTop + ' ' + c.paddingLeft, fs: c.fontSize,
+        bg: c.backgroundColor, border: c.borderTopColor, color: c.color, fw: c.fontWeight, h: Math.round(el.getBoundingClientRect().height) }; };
+      return { rOn: pick(document.querySelector('.radius-btn.active')), rOff: pick(document.querySelector('.radius-btn:not(.active)')),
+        cOn: pick(document.querySelector('#c-perm + label')), cOff: pick(document.querySelector('#c-egal + label')),
+        gapR: getComputedStyle(document.querySelector('.radius-row')).columnGap, gapC: getComputedStyle(document.querySelector('.radio-group')).columnGap };
+    });
+    assert.deepEqual(st.cOn, st.rOn, `${w}px: gewählt`);
+    assert.deepEqual(st.cOff, st.rOff, `${w}px: nicht gewählt`);
+    assert.equal(st.gapC, st.gapR);
+  }
+});
+
+test('[simuliert] Anzeigentext-Knopf: deutlich als Knopf, feste Stelle unter den Chips, bleibt beim Lesen oben stehen', { skip }, async t => {
+  const long = Array.from({ length: 120 }, (_, i) => 'Zeile ' + i).join('\n');
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'L-1', description: long }, { ...FUNDE[0], refnr: 'L-2', pay: undefined }] });
+  await s.page.setViewportSize({ width: 412, height: 800 });
+  const btn = '.fund[data-ref="L-1"] button[data-desc]';
+  // Knopf-Optik: Rahmen + farbige Fläche (nicht nur Schrift), wie die anderen Knöpfe; „▾“ zeigt das Aufklappen an
+  const st = await s.page.evaluate(b => { const c = getComputedStyle(document.querySelector(b)); return { bw: c.borderTopWidth, bg: c.backgroundColor, fw: c.fontWeight, h: document.querySelector(b).getBoundingClientRect().height }; }, btn);
+  assert.equal(st.bw, '1px'); assert.notEqual(st.bg, 'rgba(0, 0, 0, 0)'); assert.equal(st.fw, '600'); assert.ok(st.h >= 30, 'Höhe ' + st.h);
+  assert.match(await s.page.innerText(btn), /Anzeigentext\s*▾/);
+  // feste Stelle: immer erste Zeile nach den Chips, links bündig – bei Karten mit vielen und ohne Chips
+  for (const r of ['L-1', 'L-2']) {
+    const x = await s.page.evaluate(ref => { const f = document.querySelector(`.fund[data-ref="${ref}"]`);
+      return [f.querySelector('.fund__chips').nextElementSibling.className, Math.round(f.querySelector('button[data-desc]').getBoundingClientRect().left - f.querySelector('.fund__title').getBoundingClientRect().left)]; }, r);
+    assert.deepEqual(x, ['desc-wrap', 0], r);
+  }
+  await s.page.click(btn);
+  assert.equal(await s.page.getAttribute(btn, 'aria-expanded'), 'true');
+  // lange Anzeige: Seite scrollt, Knopf bleibt oben sichtbar und kann zuklappen
+  const descTop = await s.page.evaluate(() => document.querySelector('.fund[data-ref="L-1"] .desc').getBoundingClientRect().top + scrollY);
+  await s.page.evaluate(y => scrollTo(0, y + 900), descTop);
+  await s.page.waitForTimeout(100);
+  const top = await s.page.evaluate(b => document.querySelector(b).getBoundingClientRect().top, btn);
+  assert.ok(top >= 0 && top < 40, 'Knopf nicht oben sichtbar: ' + top);
+  await s.page.click(btn);
+  assert.equal(await s.page.isVisible('.fund[data-ref="L-1"] .desc'), false);
+  const after = await s.page.evaluate(() => document.querySelector('.fund[data-ref="L-1"]').getBoundingClientRect().top);
+  assert.ok(after >= -2 && after < 200, 'nach dem Zuklappen zurück zur Karte: ' + after);
 });
 
 test('[simuliert] Bearbeiten lädt auch die Ausschlusswörter ins Feld; Liste zeigt sie an', { skip }, async t => {
@@ -580,8 +677,9 @@ test('[simuliert] Fundkarte: Lohn, Vertrag, Arbeitszeit, Eintritt, Beruf laut BA
   const c2 = await s.page.innerText('.fund[data-ref="D-2"]');
   assert.match(c2, /💶 kein Lohn angegeben/); assert.match(c2, /seit heute online/);
   assert.equal(await s.page.locator('.fund[data-ref="D-2"] .fund__line--warn').count(), 0);
-  // alter Fund: keine Info-Chips (keine leeren/falschen Angaben), nur Herkunft + Knopf „Anzeigentext“
-  assert.deepEqual(await s.page.$$eval('.fund[data-ref="D-3"] .fund__chips > *', els => els.map(e => e.textContent.trim())), ['🤖 automatisch', '📄 Anzeigentext']);
+  // alter Fund: keine Info-Chips (keine leeren/falschen Angaben), nur Herkunft; Knopf „Anzeigentext“ in eigener Zeile darunter
+  assert.deepEqual(await s.page.$$eval('.fund[data-ref="D-3"] .fund__chips > *', els => els.map(e => e.textContent.trim())), ['🤖 automatisch']);
+  assert.equal(await s.page.locator('.fund[data-ref="D-3"] .fund__chips + .desc-wrap button[data-desc]').count(), 1);
   const icons = await s.page.$$eval('.fund[data-ref="D-1"] .move-btn', bs => bs.map(b => [b.textContent, b.getAttribute('aria-label')]));
   assert.deepEqual(icons, [['🤔', 'Vielleicht'], ['✓', 'Erledigt'], ['🗑', 'Papierkorb']]);
 });
@@ -700,10 +798,10 @@ test('[simuliert] Trefferkarte: Tippen direkt nach dem Scrollen zählt nicht; da
   assert.ok(s.calls.some(c => c.path === 'funde' && c.method === 'POST' && c.ref === ref));
 });
 
-test('[simuliert] Fundkarte: Herkunft vorne – „🔍 manuell“ bzw. „🤖 automatisch“ (auch alte Funde)', { skip }, async t => {
+test('[simuliert] Fundkarte: Herkunft vorne – „🖐 manuell“ bzw. „🤖 automatisch“ (auch alte Funde)', { skip }, async t => {
   const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'MAN-1', manual: true, searchNames: ['Manuelle Suche'] }, { ...FUNDE[0], refnr: 'AUTO-1' }] });
   const first = await s.page.$$eval('.fund[data-ref="MAN-1"] .fund__chips > *', els => els.map(e => e.textContent.trim()));
-  assert.equal(first[0], '🔍 manuell');
+  assert.equal(first[0], '🖐 manuell');
   assert.equal(await s.page.locator('.fund[data-ref="AUTO-1"] .chip--manual').count(), 0);
   const auto = await s.page.$$eval('.fund[data-ref="AUTO-1"] .fund__chips > *', els => els.map(e => e.textContent.trim()));
   assert.equal(auto[0], '🤖 automatisch');

@@ -27,6 +27,7 @@ Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. 
 
 ## Tests
 - Nach jeder Codeänderung `node tests/run.js` ausführen, Fehler selbst beheben, erneut testen.
+- Commit nur, wenn die Ausgabe wörtlich „ERGEBNIS: OK“ enthält (z. B. `grep -q "ERGEBNIS: OK"` als Bedingung). Nie nur prüfen, ob die Ergebniszeile *existiert* – so ging am 14.12.26 ein Commit mit 6 Fehlern in den Entwicklungszweig.
 - Am Ende eine kurze Tabelle mit PASS / FAIL / NICHT TESTBAR / OFFEN ausgeben.
 - Immer unterscheiden: **simuliert**, **lokal**, **live**. Keine Testergebnisse erfinden.
 

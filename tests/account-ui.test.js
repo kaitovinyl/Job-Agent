@@ -24,7 +24,7 @@ const sample = (over = {}) => ({
   wishWords: ['SPS', 'Hydraulik'], active: true, createdAt: 1, updatedAt: 1, criteriaChangedAt: 1, ...over,
 });
 
-async function session(t, { loggedIn = true, searches = [], url = '/', meStatus = 200, funde = [] } = {}) {
+async function session(t, { loggedIn = true, searches = [], url = '/', meStatus = 200, funde = [], filterClosed = false } = {}) {
   const srv = http.createServer((q, r) => {
     if (q.url.startsWith('/filters.js')) { r.setHeader('content-type', 'text/javascript; charset=utf-8'); return r.end(FILTERS_JS); }
     r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(HTML);
@@ -32,7 +32,7 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
   await new Promise(res => srv.listen(0, res));
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  const s = { page, calls: [], searches: [...searches], baReqs: [], confirm: true };
+  const s = { page, calls: [], searches: [...searches], baReqs: [], confirm: true, filterClosed };
   page.on('dialog', d => (s.confirm ? d.accept() : d.dismiss()));
   const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
@@ -112,6 +112,8 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
 
   const base = `http://localhost:${srv.address().port}`;
   if (loggedIn) await page.addInitScript(v => { try { localStorage.setItem('jobagent.session', v); } catch {} }, SESSION);
+  // Filterbereich offen (Standard ist zu); eigene Tests prüfen das Zuklappen
+  if (!s.filterClosed) await page.addInitScript(() => { try { localStorage.setItem('jobagent.filterOpen', '1'); } catch {} });
   await page.goto(base + url);
   await page.waitForTimeout(400);
   s.visible = sel => page.isVisible(sel);
@@ -788,4 +790,14 @@ test('[simuliert] Kopf ohne Werbezeile; Automatische Suchen: Filter als einzelne
   assert.ok(box.width > item.width - 60, 'Name nutzt die ganze Breite');
   assert.equal(await s.page.locator('.auto-item').nth(1).locator('.auto-item__chips .chip').first().innerText(), '❚❚ pausiert');
   assert.doesNotMatch(await items.nth(1).innerText(), /Wunschwörter/);
+});
+
+test('[simuliert] Bearbeiten einer automatischen Suche klappt den Filterbereich auf, Übersicht zeigt deren Filter', { skip }, async t => {
+  const s = await session(t, { searches: [sample()], filterClosed: true });
+  assert.equal(await s.page.isVisible('#filter-body'), false);
+  await s.openAuto();
+  await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(300);
+  assert.equal(await s.page.isVisible('#filter-body'), true);
+  await s.page.click('#filter-header');
+  assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['unbefristet', 'Vollzeit', 'ohne Zeitarbeit', 'ohne Ausbildung']);
 });

@@ -218,6 +218,9 @@
     .filter-toggle-icon { color: var(--text-muted); transition: transform .2s; width: 16px; height: 16px; }
     .filter-body { padding: 0 var(--box-pad) var(--box-pad); border-top: 1px solid var(--border); }
     .filter-body.collapsed { display: none; }
+    .filter-summary { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 var(--box-pad) 12px; margin-top: -6px; cursor: pointer; }
+    .filter-summary:empty, .filter-card.is-open .filter-summary { display: none; }
+    .filter-card:not(.is-open) .filter-reset-row { display: none; }
     .filter-section { padding-top: var(--space-md); }
     .filter-section__title {
       font-size: .8125rem; font-weight: 600; color: var(--text-secondary);
@@ -298,8 +301,12 @@
       padding: var(--space-sm) var(--space-md);
       background: var(--bg-surface); border: 1px solid var(--border);
       border-radius: var(--radius-md);
-      display: flex; flex-direction: column; gap: var(--space-sm); align-items: flex-start;
+      display: flex; flex-direction: column; gap: 4px; align-items: stretch;
     }
+    .stat-main { font-size: 1rem; color: var(--text-primary); }
+    .stat-main .stat-value { font-size: 1.125rem; }
+    .stat-sub { color: var(--text-muted); line-height: 1.45; }
+    .stat-sub b { color: var(--text-secondary); font-weight: 600; }
     .stat-item { display: flex; align-items: center; gap: 5px; }
     .stat-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
     .stat-dot--total  { background: var(--text-muted); }
@@ -652,8 +659,8 @@
   </section>
 
   <!-- ========== FILTERBEREICH ========== -->
-  <section class="filter-card">
-    <div class="filter-header" id="filter-header" role="button" aria-expanded="true" aria-controls="filter-body">
+  <section class="filter-card" id="filter-card">
+    <div class="filter-header" id="filter-header" role="button" aria-expanded="false" aria-controls="filter-body">
       <div class="filter-header-left">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>
@@ -661,12 +668,13 @@
         <span class="filter-header__title">Filter</span>
         <span class="filter-badge" id="filter-badge"></span>
       </div>
-      <svg class="filter-toggle-icon" id="filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <svg class="filter-toggle-icon" id="filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform: rotate(180deg)">
         <polyline points="18 15 12 9 6 15"/>
       </svg>
     </div>
+    <div class="filter-summary" id="filter-summary"></div>
 
-    <div class="filter-body" id="filter-body">
+    <div class="filter-body collapsed" id="filter-body">
 
       <!-- Arbeitsvertrag -->
       <div class="filter-section">
@@ -797,7 +805,7 @@
     <div id="job-cards"></div>
   </section>
 
-  <footer class="footer">Job-Agent · Stellenangebote der Bundesagentur für Arbeit (bei Ausfall: Testdaten, siehe Hinweis oben)</footer>
+  <footer class="footer">Stellenangebote: Bundesagentur für Arbeit</footer>
 </div>
 
 <!-- ====================================================
@@ -1341,8 +1349,7 @@ function renderResults() {
   // Hinweis zur Datenquelle (echte BA-Ergebnisse oder Testdaten-Fallback)
   const bannerEl = document.getElementById('data-source-banner');
   if (state.dataSource === 'real') {
-    bannerEl.className = 'data-source-banner data-source-banner--real';
-    bannerEl.innerHTML = '✅ Echte BA-Ergebnisse';
+    bannerEl.className = ''; bannerEl.innerHTML = '';   // Normalfall: Quelle steht klein in der Übersicht
   } else {
     bannerEl.className = 'data-source-banner data-source-banner--test';
     bannerEl.innerHTML = '⚠️ Testdaten (API nicht erreichbar)';
@@ -1371,24 +1378,10 @@ function renderResults() {
   // Statistik-Zeile
   // Sind noch nicht alle BA-Treffer geladen, gelten Ausblendung und "passende" nur für die geladenen
   const partial = state.dataSource === 'real' && baTotal !== null && total < Math.min(baTotal, BA_MAX_RESULTS);
-  const baTotalHtml = (state.dataSource === 'real' && baTotal !== null) ? `
-    <span class="stat-item">
-      <span class="stat-dot stat-dot--total"></span>
-      <span class="stat-value">${baTotal}</span>&nbsp;BA-Treffer gesamt
-    </span>` : '';
-  statsEl.innerHTML = baTotalHtml + `
-    <span class="stat-item">
-      <span class="stat-dot stat-dot--total"></span>
-      <span class="stat-value">${total}</span>&nbsp;Stellen geladen
-    </span>
-    <span class="stat-item">
-      <span class="stat-dot stat-dot--hidden"></span>
-      <span class="stat-value">${hidden}</span>&nbsp;automatisch ausgeblendet
-    </span>
-    <span class="stat-item">
-      <span class="stat-dot stat-dot--found"></span>
-      <span class="stat-value">${matching.length}</span>&nbsp;passende Stellen
-    </span>` + (excludedCount ? `
+  const baTotalHtml = (state.dataSource === 'real' && baTotal !== null) ? ` von <b>${baTotal}</b> BA-Treffer gesamt` : '';
+  statsEl.innerHTML = `
+    <span class="stat-main"><span class="stat-value">${matching.length}</span> passende Stellen</span>
+    <span class="stat-sub"><b>${total}</b> Stellen geladen${baTotalHtml} · <b>${hidden}</b> automatisch ausgeblendet${state.dataSource === 'real' ? ' · Quelle: Bundesagentur für Arbeit' : ''}</span>` + (excludedCount ? `
     <span class="excluded-note" id="excluded-note">
       <span>🚫 ${state.showExcluded ? `Du siehst nur die ${excludedCount} durch Ausschlusswörter ausgeblendeten Stellen` : `${excludedCount} durch Ausschlusswörter ausgeblendet`}</span>
       <button class="link-btn" id="btn-toggle-excluded" type="button">${state.showExcluded ? 'zurück zu den Treffern' : 'nur diese anzeigen'}</button>
@@ -1556,6 +1549,7 @@ async function loadMoreFromBA(all = false) {
 }
 
 function update() {
+  updateFilterSummary();
   if (state.dataSource === 'real' && lastSearch &&
       (lastSearch.hideTemp !== state.hideTemp || lastSearch.hideTraining !== state.hideTraining)) {
     refetchForServerFilters();
@@ -1651,18 +1645,27 @@ bindToggle('strictQuery',   'strictQuery',   true, false);
 let excludeTimer = null;
 document.getElementById('exclude-words').addEventListener('input', e => {
   clearTimeout(excludeTimer);
-  excludeTimer = setTimeout(() => { state.excludeWords = e.target.value; state.visibleCount = 5; renderResults(); }, 300);
+  excludeTimer = setTimeout(() => { state.excludeWords = e.target.value; state.visibleCount = 5; updateFilterSummary(); renderResults(); }, 300);
 });
 
-// Filter-Header aufklappen / zuklappen
-document.getElementById('filter-header').addEventListener('click', () => {
-  const body    = document.getElementById('filter-body');
-  const chevron = document.getElementById('filter-chevron');
-  const open    = !body.classList.contains('collapsed');
-  body.classList.toggle('collapsed', open);
-  chevron.style.transform = open ? 'rotate(180deg)' : '';
-  document.getElementById('filter-header').setAttribute('aria-expanded', String(!open));
-});
+// Filter aufklappen / zuklappen. Standard: zu (Treffer stehen dann direkt unter der Suche); Wahl wird gemerkt.
+const FILTER_OPEN_KEY = 'jobagent.filterOpen';
+function setFilterOpen(open) {
+  document.getElementById('filter-body').classList.toggle('collapsed', !open);
+  document.getElementById('filter-card').classList.toggle('is-open', open);
+  document.getElementById('filter-chevron').style.transform = open ? '' : 'rotate(180deg)';
+  document.getElementById('filter-header').setAttribute('aria-expanded', String(open));
+  try { localStorage.setItem(FILTER_OPEN_KEY, open ? '1' : '0'); } catch { /* privat */ }
+}
+// Kurzübersicht der aktiven Filter (sichtbar, solange der Bereich zu ist)
+function updateFilterSummary() {
+  const l = filterLabels(currentSearchInput().filters);
+  document.getElementById('filter-summary').innerHTML = l.map(x => `<span class="chip">${esc(x)}</span>`).join('');
+}
+document.getElementById('filter-header').addEventListener('click', () => setFilterOpen(document.getElementById('filter-body').classList.contains('collapsed')));
+document.getElementById('filter-summary').addEventListener('click', () => setFilterOpen(true));
+let filterOpenSaved = null; try { filterOpenSaved = localStorage.getItem(FILTER_OPEN_KEY); } catch { /* privat */ }
+if (filterOpenSaved === '1') setFilterOpen(true);
 
 // Filter zurücksetzen
 document.getElementById('btn-reset').addEventListener('click', () => {
@@ -1905,6 +1908,7 @@ function loadIntoForm(s) {
   state.showNight = s.filters.showShift;   // ein Schalter für Schicht/Nacht/Wochenende
   state.excludeWords = (s.filters.excludeWords || []).join(', ');
   $id('exclude-words').value = state.excludeWords;
+  updateFilterSummary();
 }
 
 function openSavePanel() {
@@ -1942,7 +1946,7 @@ async function onAutoListClick(e) {
   if (!s) return;
   const act = btn.dataset.act;
   if (act === 'edit') {
-    loadIntoForm(s); setEditing(s);
+    loadIntoForm(s); setEditing(s); setFilterOpen(true);
     $id('save-panel').hidden = true;
     // Nur Maske und Filter füllen; Treffer erst, wenn „Jobs finden“ getippt wird
     $id('search-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2289,6 +2293,7 @@ $id('btn-dry').addEventListener('click', () => runNow(true));
 $id('btn-run').addEventListener('click', () => {
   if (confirm('Jetzt alle aktiven Suchen prüfen und neue Stellen per Telegram senden?')) runNow(false);
 });
+updateFilterSummary();
 initAccount();
 
 /* ======================================================

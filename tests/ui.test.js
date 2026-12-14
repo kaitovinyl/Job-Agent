@@ -17,7 +17,7 @@ const FILTERS_JS = fs.readFileSync(path.join(__dirname, '..', 'filters.js'));
 const TOGGLE = k => `[data-toggle="${k}"] .toggle-switch`;
 
 // Eine Sitzung = Server + Browser + Zähler der abgefangenen API-Anfragen
-async function session(t) {
+async function session(t, opts = {}) {
   const srv = http.createServer((q, r) => {
     if (q.url.startsWith('/filters.js')) { r.setHeader('content-type', 'text/javascript; charset=utf-8'); return r.end(FILTERS_JS); }
     r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(HTML);
@@ -25,7 +25,7 @@ async function session(t) {
   await new Promise(res => srv.listen(0, res));
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  const s = { reqs: [], mode: 'ok', dialogs: [], page };
+  const s = { reqs: [], mode: 'ok', dialogs: [], page, filterClosed: !!opts.filterClosed };
   page.on('dialog', d => { s.dialogs.push(d.message()); d.dismiss(); });
   await page.route('**/api/ba-jobs*', async route => {
     const u = new URL(route.request().url());
@@ -52,6 +52,8 @@ async function session(t) {
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ergebnisliste: list, maxErgebnisse }) });
   });
   t.after(async () => { await browser.close(); srv.close(); });
+  // Filterbereich offen (Standard ist zu); eigene Tests prüfen das Zuklappen
+  if (!s.filterClosed) await page.addInitScript(() => { try { localStorage.setItem('jobagent.filterOpen', '1'); } catch {} });
   await page.goto(`http://localhost:${srv.address().port}/`);
   s.text = () => page.evaluate(() => document.getElementById('results-section').innerText);
   s.search = async () => {
@@ -154,7 +156,7 @@ test('[simuliert] UI: Unter den Treffern gibt es keine wegklickbaren Filter-Chip
   const s = await session(t);
   await s.search();
   // Info-Chips in den Karten (Lohn, Vertrag …) sind keine Filter-Chips
-  assert.equal(await s.page.locator('.chip__remove, #results-chips, .chip:not(.job-card .chip)').count(), 0);
+  assert.equal(await s.page.locator('.chip__remove, #results-chips, .chip:not(.job-card .chip):not(.filter-summary .chip)').count(), 0);
   assert.equal((await s.page.locator('#filter-badge').innerText()).trim(), '2');   // Schicht-Filter + Radius
   await s.openConditions();                                                        // Schicht-Filter per Schalter aufheben
   assert.match(await s.text(), /Walter-Fach-Kraft/);
@@ -499,4 +501,25 @@ test('[simuliert] UI: Trefferkarte wie Fundkarte: Titel-Link, Lohn/Vertrag/Arbei
   // Stelle ohne Lohnangabe: „kein Lohn angegeben“, kein grüner Chip
   const other = s.page.locator('#job-cards .job-card').filter({ hasNotText: 'Elektriker (m/w/d)' }).first();
   assert.match(await other.innerText(), /kein Lohn angegeben/);
+});
+
+test('[simuliert] Aufbau: Filter startet zugeklappt mit Kurzübersicht, Treffer stehen direkt darunter; Auf/Zu wird gemerkt', { skip }, async t => {
+  const s = await session(t, { filterClosed: true });
+  assert.equal(await s.page.isVisible('#filter-body'), false);
+  assert.equal(await s.page.getAttribute('#filter-header', 'aria-expanded'), 'false');
+  assert.equal(await s.page.isVisible('#btn-reset'), false, 'Zurücksetzen nur bei offenem Filter');
+  assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['ohne Schicht/WE'], 'Standard-Filter sichtbar');
+  await s.search();
+  const gap = await s.page.evaluate(() => document.getElementById('results-section').getBoundingClientRect().top - document.getElementById('filter-card').getBoundingClientRect().bottom);
+  assert.ok(gap < 40, 'Treffer direkt unter dem Filter: ' + gap);
+  assert.match(await s.page.innerText('#results-stats'), /^\d+ passende Stellen\n\d+ Stellen geladen von \d+ BA-Treffer gesamt · \d+ automatisch ausgeblendet · Quelle: Bundesagentur für Arbeit/);
+  assert.equal(await s.page.innerText('#data-source-banner'), '', 'kein grünes Extra-Banner bei echten Daten');
+  await s.page.click('#filter-summary');                       // Tippen auf die Übersicht öffnet
+  assert.equal(await s.page.isVisible('#filter-body'), true);
+  assert.equal(await s.page.isVisible('#filter-summary'), false);
+  await s.page.click(TOGGLE('hideTemp'));
+  await s.page.click('#filter-header');
+  assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['ohne Schicht/WE', 'ohne Zeitarbeit'], 'Übersicht folgt den Schaltern');
+  await s.page.click('#filter-header'); await s.page.reload();
+  assert.equal(await s.page.isVisible('#filter-body'), true, 'offen gemerkt');
 });

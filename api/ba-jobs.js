@@ -15,6 +15,7 @@ const ALLOWED_PARAMS = {
   size:    { numeric: true, min: 1, max: 100 },
   page:    { numeric: true, min: 1, max: 999 }, // BA zählt ab 1; page=0 führt bei der BA zu einem Fehler
   zeitarbeit: { allowed: ['true', 'false'] }, // BA-Facette: nur true/false erlaubt
+  pav: { allowed: ['true', 'false'] }, // private Arbeitsvermittlung (BA-Kennzeichen); false = ausblenden
   angebotsart: { allowed: ['1', '2', '4', '34'] }, // 1=Arbeit, 2=Selbstständigkeit, 4=Ausbildung/Studium, 34=Praktikum/Trainee
   veroeffentlichtseit: { allowed: ['0', '1', '7', '14', '28'] }, // Tage seit Erstveröffentlichung; andere Werte ignoriert die BA stillschweigend (live geprüft 11.12.26)
 };

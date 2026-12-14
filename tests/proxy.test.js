@@ -36,9 +36,14 @@ test('[simuliert] Proxy: ungültiges zeitarbeit -> 400, kein BA-Aufruf', async (
 });
 
 test('[simuliert] Proxy: nicht erlaubte Parameter werden nicht weitergegeben', async () => {
-  const r = await call({ was: 'a', pav: 'true', evil: 'x' });
-  assert.equal(qs(r.upstream).has('pav'), false);
+  const r = await call({ was: 'a', arbeitszeit: 'vz', evil: 'x' });
+  assert.equal(qs(r.upstream).has('arbeitszeit'), false);
   assert.equal(qs(r.upstream).has('evil'), false);
+});
+
+test('[simuliert] Proxy: pav (private Arbeitsvermittlung) nur true/false', async () => {
+  assert.equal(qs((await call({ was: 'a', pav: 'false' })).upstream).get('pav'), 'false');
+  assert.equal((await call({ was: 'a', pav: 'x' })).code, 400);
 });
 
 test('[simuliert] Proxy: Standard size=25, Zahlenbereiche und Längen werden geprüft', async () => {

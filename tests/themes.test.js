@@ -95,3 +95,15 @@ test('[simuliert] Themen: „Automatisch“ folgt der Handy-Einstellung (hell �
   assert.equal(await theme(a.p), 'hell');
   assert.equal(await a.p.evaluate(() => localStorage.getItem('jobagent.theme')), null);
 });
+
+test('[simuliert] Themen-Menü schließt sich beim Tippen daneben, bleibt bei Auswahl im Menü offen', { skip }, async t => {
+  const { p } = await page(t);
+  await p.click('#theme-menu summary');
+  assert.equal(await p.evaluate(() => document.getElementById('theme-menu').open), true);
+  await p.click('[data-theme-choice="hell"]');
+  assert.equal(await p.evaluate(() => document.getElementById('theme-menu').open), true, 'Wechsel im Menü: bleibt offen zum Vergleichen');
+  await p.click('#q');
+  assert.equal(await p.evaluate(() => document.getElementById('theme-menu').open), false);
+  await p.click('#theme-menu summary'); await p.mouse.click(200, 700);
+  assert.equal(await p.evaluate(() => document.getElementById('theme-menu').open), false);
+});

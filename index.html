@@ -1772,8 +1772,10 @@ function applyTheme(choice) {
   document.documentElement.dataset.theme = id;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = THEMES.find(x => x.id === id).meta;
-  $id('theme-pop').innerHTML = THEMES.map(x => `<button type="button" data-theme-choice="${x.id}" aria-pressed="${x.id === choice}">
+  const pop = $id('theme-pop');
+  if (!pop.children.length) pop.innerHTML = THEMES.map(x => `<button type="button" data-theme-choice="${x.id}">
     <span class="theme-swatch" style="${x.ac ? `--sw-bg:${x.bg};--sw-ac:${x.ac}` : `background:${x.bg}`}"></span>${x.name}</button>`).join('');
+  for (const b of pop.children) b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice));
 }
 function setTheme(choice) {
   try { if (choice === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, choice); } catch { /* privat */ }
@@ -1996,7 +1998,8 @@ $id('btn-logout').addEventListener('click', async () => {
   sessionStore.clear(); account = null; autoSearches = []; funde = []; renderAccount();
 });
 $id('btn-save-auto').addEventListener('click', openSavePanel);
-document.addEventListener('click', e => { const m = $id('account-bar'); if (m.open && !m.contains(e.target)) m.open = false; });
+// Aufgeklappte Menüs (Konto, Darstellung) schließen, sobald man woanders hintippt
+document.addEventListener('click', e => { for (const m of [$id('account-bar'), $id('theme-menu')]) if (m.open && !m.contains(e.target)) m.open = false; });
 $id('sv-cancel').addEventListener('click', () => { $id('save-panel').hidden = true; });
 $id('sv-ok').addEventListener('click', saveAutoSearch);
 $id('btn-edit-cancel').addEventListener('click', () => { setEditing(null); $id('save-panel').hidden = true; });

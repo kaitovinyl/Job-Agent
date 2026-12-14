@@ -1773,9 +1773,9 @@ function applyTheme(choice) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = THEMES.find(x => x.id === id).meta;
   const pop = $id('theme-pop');
-  if (!pop.children.length) pop.innerHTML = THEMES.map(x => `<button type="button" data-theme-choice="${x.id}">
+  if (!pop.querySelector('button')) pop.innerHTML = THEMES.map(x => `<button type="button" data-theme-choice="${x.id}">
     <span class="theme-swatch" style="${x.ac ? `--sw-bg:${x.bg};--sw-ac:${x.ac}` : `background:${x.bg}`}"></span>${x.name}</button>`).join('');
-  for (const b of pop.children) b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice));
+  for (const b of pop.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice));
 }
 function setTheme(choice) {
   try { if (choice === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, choice); } catch { /* privat */ }

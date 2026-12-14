@@ -108,9 +108,8 @@ test('[simuliert] Themen-Menü schließt sich beim Tippen daneben, bleibt bei Au
   assert.equal(await p.evaluate(() => document.getElementById('theme-menu').open), false);
 });
 
-test('[lokal] Schalter leuchten beim Antippen nicht auf (kein Aufhellen des ganzen Felds, Hover nur mit Maus)', () => {
+test('[lokal] Schalter: kein grelles Aufhellen (filter), nur die leichte Tönung wie bei Knöpfen; Hover nur mit Maus', () => {
   const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'));
-  for (const rule of css.match(/[^{}]+\{[^}]*filter:\s*brightness[^}]*\}/g) || [])
-    assert.doesNotMatch(rule.split('{')[0], /toggle-item|toggle-switch/, 'Aufhellen bei Schaltern: ' + rule.trim());
+  assert.doesNotMatch(css, /filter:\s*brightness/, 'kein Aufhellen per filter');
   assert.doesNotMatch(css.replace(/@media \(hover: hover\) \{[^{}]*\{[^}]*\} \}/g, ''), /\.toggle-item[^{,]*:hover/, 'Hover nur bei Geräten mit Maus');
 });

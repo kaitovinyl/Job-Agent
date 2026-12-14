@@ -370,15 +370,36 @@ test('[simuliert] Testsuche: Fehler (z. B. Wartezeit) wird angezeigt, Knopf dana
   assert.equal(await s.page.locator('#run-result .run-preview').count(), 0);
 });
 
-test('[simuliert] Pausieren/Fortsetzen ändert die Breite der Knöpfe nicht', { skip }, async t => {
+test('[simuliert] Bearbeiten/Pausieren/Löschen: immer in einer Zeile, gleich breit, Breite bleibt bei Pausieren/Fortsetzen (320–412 px, auch große Schrift)', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
   await s.openAuto(); await s.page.waitForTimeout(200);
-  const widths = () => s.page.$$eval('.auto-item button', bs => bs.map(b => Math.round(b.getBoundingClientRect().width)));
-  const before = await widths();
-  assert.equal(new Set(before).size, 1, 'alle drei gleich breit: ' + before);
-  await s.page.click('.auto-item [data-act="toggle"]'); await s.page.waitForTimeout(300);
-  assert.match(await s.page.innerText('.auto-item [data-act="toggle"]'), /Fortsetzen/);
-  assert.deepEqual(await widths(), before);
+  const measure = () => s.page.$$eval('.auto-item .row-btns button', bs => bs.map(b => {
+    const r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b);
+    return { w: Math.round(r.width), top: Math.round(r.top), lines: new Set([...rg.getClientRects()].map(x => Math.round(x.top))).size, over: b.scrollWidth > b.clientWidth + 1 };
+  }));
+  for (const [w, fs] of [[320, 16], [320, 21], [360, 16], [360, 21], [412, 16], [412, 21]]) {
+    await s.page.setViewportSize({ width: w, height: 900 });
+    await s.page.evaluate(f => { document.documentElement.style.fontSize = f + 'px'; }, fs);
+    const label = `${w}px/${fs}px`;
+    for (let i = 0; i < 2; i++) {
+      const m = await measure();
+      assert.equal(m.length, 3);
+      assert.equal(new Set(m.map(x => x.top)).size, 1, `${label}: nicht in einer Zeile`);
+      assert.equal(new Set(m.map(x => x.w)).size, 1, `${label}: ungleich breit ${m.map(x => x.w)}`);
+      assert.deepEqual(m.filter(x => x.lines !== 1 || x.over), [], `${label}: Text umgebrochen/abgeschnitten`);
+      // Antippen (auch Gedrückthalten) ändert keine Breite
+      const box = await s.page.locator('.auto-item [data-act="toggle"]').boundingBox();
+      await s.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await s.page.mouse.down();
+      assert.deepEqual((await measure()).map(x => x.w), m.map(x => x.w), `${label}: Breite beim Halten`);
+      await s.page.mouse.up(); await s.page.waitForTimeout(250);
+      assert.deepEqual((await measure()).map(x => x.w), m.map(x => x.w), `${label}: Breite nach ${i ? 'Fortsetzen' : 'Pausieren'}`);
+    }
+  }
+  assert.match(await s.page.innerText('.auto-item [data-act="toggle"]'), /Pausieren/);
+  // Breite hängt nie vom Text ab: auch ein (künftig) längerer Text verschiebt die Spalten nicht
+  const ref = (await measure()).map(x => x.w);
+  await s.page.evaluate(() => { document.querySelector('.auto-item [data-act="toggle"]').textContent = 'Fortsetzen jetzt sofort'; });
+  assert.deepEqual((await measure()).map(x => x.w), ref);
 });
 
 test('[simuliert] Kopf ohne Koffer-Symbol; Ausschlusswörter-Hilfe erklärt Komma, ganzes Wort, Stern und Verneinung', { skip }, async t => {
@@ -589,18 +610,18 @@ test('[simuliert] Knöpfe geben beim Antippen und Halten Rückmeldung über die 
     const c = document.createElement('button'); c.id = 'neu-y'; c.textContent = 'Roh'; document.querySelector('.app').prepend(c);
   });
   const sels = ['.auto-item [data-act="edit"]', '.auto-item [data-act="toggle"]', '.auto-item [data-act="delete"]', '#btn-dry',
-    '#btn-search', '.radius-btn[data-radius="25"]', 'label[for="c-perm"]', '.fund[data-ref="P-1"] button[data-desc]', '#neu-x', '#neu-y'];
+    '#btn-search', '.radius-btn[data-radius="25"]', 'label[for="c-perm"]', '[data-toggle="fullTime"]', '.fund[data-ref="P-1"] button[data-desc]', '#neu-x', '#neu-y'];
   for (const sel of sels) {
-    if (sel === 'label[for="c-perm"]' && !(await s.page.isVisible(sel))) await s.page.click('#filter-header');
+    if (/c-perm|data-toggle/.test(sel) && !(await s.page.isVisible(sel))) await s.page.click('#filter-header');
     const r = await pressDiff(s.page, sel);
     assert.match(r.during, /inset/, `${sel}: keine Flächen-Rückmeldung (${r.during})`);
     assert.notEqual(r.during, r.before, sel);
     assert.ok(r.changed, `${sel}: sichtbar keine Änderung`);
   }
-  // Schalter bleiben ruhig (Wunsch 13.12.26)
+  // Schalter: gleiche leichte Tönung wie die Knöpfe (Wunsch 14.12.26), kein grelles Aufhellen
   const tg = await s.page.evaluate(() => { const st = [...document.styleSheets].flatMap(ss => { try { return [...ss.cssRules]; } catch { return []; } });
-    return st.filter(r => /:active/.test(r.selectorText || '') && /toggle/.test(r.selectorText)).length; });
-  assert.equal(tg, 0);
+    return st.filter(r => /toggle-item:active/.test(r.selectorText || '')).map(r => [r.style.boxShadow, r.style.filter]); });
+  assert.deepEqual(tg, [['inset 0 0 0 100vmax var(--press)', '']]);
   // gesperrter Knopf reagiert nicht
   await s.page.evaluate(() => { document.getElementById('neu-x').disabled = true; });
   const r = await pressDiff(s.page, '#neu-x');
@@ -653,6 +674,46 @@ test('[simuliert] Anzeigentext-Knopf: deutlich als Knopf, feste Stelle unter den
   assert.equal(await s.page.isVisible('.fund[data-ref="L-1"] .desc'), false);
   const after = await s.page.evaluate(() => document.querySelector('.fund[data-ref="L-1"]').getBoundingClientRect().top);
   assert.ok(after >= -2 && after < 200, 'nach dem Zuklappen zurück zur Karte: ' + after);
+});
+
+// Position nach (weichem) Scrollen, sobald sie sich nicht mehr ändert
+async function settledTop(page, sel) {
+  let last = NaN;
+  for (let i = 0; i < 30; i++) {
+    await page.waitForTimeout(100);
+    const top = await page.$eval(sel, c => c.getBoundingClientRect().top);
+    if (Math.abs(top - last) < 0.5) return top;
+    last = top;
+  }
+  return last;
+}
+
+test('[simuliert] Anzeigentext: dezenter ↑ am Textende führt zum Kopf der eigenen Karte (jede Karte ihr eigener)', { skip }, async t => {
+  const long = Array.from({ length: 120 }, (_, i) => 'Zeile ' + i).join('\n');
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'U-1', description: long }, { ...FUNDE[0], refnr: 'U-2', description: long }] });
+  await s.page.setViewportSize({ width: 412, height: 800 });
+  await s.page.click('.fund[data-ref="U-1"] button[data-desc]');
+  await s.page.click('.fund[data-ref="U-2"] button[data-desc]');
+  assert.equal(await s.page.locator('.fund[data-ref="U-1"] .desc button[data-desc-up]').count(), 1);
+  assert.equal(await s.page.locator('.fund[data-ref="U-2"] .desc button[data-desc-up]').count(), 1);
+  // dezent: kein gefüllter Hintergrund, gedämpfte Farbe, klein
+  const st = await s.page.$eval('.fund[data-ref="U-2"] button[data-desc-up]', b => { const c = getComputedStyle(b); return [c.backgroundColor, b.getBoundingClientRect().width]; });
+  assert.equal(st[0], 'rgba(0, 0, 0, 0)'); assert.ok(st[1] <= 36);
+  for (const r of ['U-2', 'U-1']) {
+    await s.page.click(`.fund[data-ref="${r}"] button[data-desc-up]`);
+    const top = await settledTop(s.page, `.fund[data-ref="${r}"]`);
+    assert.ok(top >= 0 && top < 20, `${r}: Kopf der Karte oben (${top})`);
+    assert.ok(await s.page.locator(`.fund[data-ref="${r}"] button[data-desc]`).isVisible());
+    await s.page.click(`.fund[data-ref="${r}"] button[data-desc]`);
+    assert.equal(await s.page.isVisible(`.fund[data-ref="${r}"] .desc`), false, r + ' eingeklappt');
+  }
+  // Treffer der manuellen Suche haben ihn auch; Fehlermeldung (kein Text) braucht keinen
+  await manualSearch(s);
+  const ref = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
+  await s.page.click(`${resultCard(ref)} button[data-desc]`); await s.page.waitForTimeout(300);
+  await s.page.click(`${resultCard(ref)} button[data-desc-up]`);
+  const top = await settledTop(s.page, resultCard(ref));
+  assert.ok(top >= 0 && top < 20, 'Treffer: ' + top);
 });
 
 test('[simuliert] Bearbeiten lädt auch die Ausschlusswörter ins Feld; Liste zeigt sie an', { skip }, async t => {

@@ -15,6 +15,11 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
   Doku-Seiten (Hobby-Plan, Fair-Use) nicht eindeutig. Nutzungsbedingungen / Fair-Use-Regeln von Vercel selbst lesen.
   Geprüfte Mengengrenzen (Hobby): 4 CPU-Stunden, 1 Mio. Funktionsaufrufe pro Monat.
 
+## Weitere Jobquellen (Recherche 14.12.26)
+- **Stand:** Recherche in `RECHERCHE-jobquellen.md`. In der BA fehlen z. B. BMW, MAN, MTU, Knorr-Bremse, Stadtwerke München
+  (bei 3 Suchwörtern, München 50 km). Kandidaten: Adzuna (Schlüssel), Bosch über SmartRecruiters (frei), Personio-Firmen (frei).
+- **Nächster Schritt:** Wunsch-Arbeitgeber festlegen und deren Bewerbersystem prüfen; Erkennung doppelter Stellen vorsehen.
+
 ## Knopf „Jetzt prüfen & senden“ (manueller echter Lauf)
 - **Stand:** Am 14.12.26 aus der App entfernt. Es gibt nur noch die „Testsuche“ (prüft, speichert nichts, sendet nichts).
   Echte Meldungen kommen nur mit den automatischen Läufen (ca. 6 und 16 Uhr).

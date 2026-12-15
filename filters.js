@@ -405,7 +405,7 @@
     [`${W0}(?:[${LT}-]*führerschein[${LT}]*(?:\\s*(?:der\\s*)?klassen?\\s*[A-Z]{1,2}1?E?(?![${LT}])(?:\\s*(?:\\/|,|und|oder)\\s*[A-Z]{1,2}1?E?(?![${LT}]))*)?|fahrerlaubnis[${LT}]*)`],
     [`${W0}\\d{2}\\s?(?:arbeits|urlaubs)?tage?\\s+(?:jahres)?urlaub[${LT}]*|${W0}\\d{2}\\s?urlaubstage|${W0}[${LT}-]*urlaub[${LT}]*`],
     [`${MONEY}\\s?(?:-|–|bis)\\s?${MONEY}\\s?(?:€|euro|eur)${WE}|${MONEY}\\s?(?:€|euro|eur)${WE}|€\\s?${MONEY}`],
-    [`${W0}[${LT}-]*(?:gehalt|vergütung|entgelt|entlohnung|bezahlung)[${LT}]*|${W0}(?:stunden|monats|brutto|grund|mindest)?lohn(?:es|s)?${WE}|${W0}löhne${WE}`],
+    [`${W0}[${LT}-]*(?:gehalt|vergütung|entgelt|entlohnung|bezahlung)[${LT}]*|${W0}(?:stunden|monats|brutto|grund|mindest)?lohn(?:es|s)?${WE}|${W0}löhne${WE}|${W0}weihnachtsgeld${WE}|${W0}[${LT}]*zuschläge${WE}`],
     [`${W0}(?:über)?tarif[${LT}]*|${W0}(?:tvöd|tv-?l|tv-?v|tv-?n|ig metall)${WE}`],
     [`${W0}\\d{2}(?:[,.]\\d{1,2})?(?:\\s?|-)(?:stunden|std\\.?|h)(?:-woche|\\s?\\/\\s?woche|\\s+pro\\s+woche|\\s+in\\s+der\\s+woche|-wochen)?${WE}|${W0}[${LT}]*wochenstunden${WE}|${W0}(?:vollzeit|teilzeit|gleitzeit|homeoffice|home-office|mobiles arbeiten)${WE}`],
     [`${W0}(?:un)?befristet[${LT}]*`],

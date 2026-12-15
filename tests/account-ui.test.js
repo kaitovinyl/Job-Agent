@@ -402,6 +402,54 @@ test('[simuliert] Bearbeiten/Pausieren/Löschen: immer in einer Zeile, gleich br
   assert.deepEqual((await measure()).map(x => x.w), ref);
 });
 
+test('[simuliert] Anzeigentext aufbereitet: Auf einen Blick, Aufgaben/Anforderungen/Angebot vorn, Rest eingeklappt, Originaltext umschaltbar, Wörter markiert', { skip }, async t => {
+  const desc = ['Muster GmbH sucht Verstärkung.', 'Wir bieten', '- 30 Tage Urlaub', '- Bezahlung nach TVöD', 'Ihre Aufgaben:', '- Wartung von Hydraulik',
+    '- Keine Leiharbeit, Arbeit über Leiharbeit beim Kunden', 'Ihr Profil', '- Führerschein Klasse B', '- <img src=x onerror="window.__xss=1">',
+    'Kontakt', 'Frau Muster, Tel. 0123'].join('\n');
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-1', searchIds: ['a1b2c3d4e5f60718'], description: desc }],
+    searches: [sample({ wishWords: ['Hydraulik'], filters: { ...sample().filters, excludeWords: ['Leiharbeit'] } })] });
+  await s.page.waitForTimeout(300);
+  const card = '.fund[data-ref="S-1"]';
+  await s.page.click(`${card} button[data-desc]`);
+  // Auf einen Blick
+  assert.deepEqual(await s.page.locator(`${card} .desc-fact`).allInnerTexts(), ['📄 Bezahlung nach TVöD', '🏖 30 Tage Urlaub', '🚗 Führerschein Klasse B']);
+  // Reihenfolge: Aufgaben, Anforderungen, Angebot (auch wenn die Anzeige mit dem Angebot beginnt)
+  assert.deepEqual(await s.page.locator(`${card} .desc-struct > section h4`).allInnerTexts(), ['🔧 Aufgaben', '🎓 Anforderungen', '🎁 Angebot']);
+  assert.equal(await s.page.locator(`${card} .desc-struct > section li`).count(), 6);
+  // Einleitung und Kontakt eingeklappt
+  const more = `${card} .desc-more`;
+  assert.match(await s.page.innerText(`${more} summary`), /Einleitung, Bewerbung & Kontakt/);
+  assert.equal(await s.page.isVisible(`${more} >> text=Frau Muster`), false);
+  await s.page.click(`${more} summary`);
+  assert.equal(await s.page.isVisible(`${more} >> text=Frau Muster`), true);
+  // Wunschwort grün, Ausschlusswort orange, verneintes durchgestrichen
+  assert.deepEqual(await s.page.$$eval(`${card} .desc-struct mark`, ms => ms.map(m => [m.textContent, m.className])),
+    [['Hydraulik', 'ww'], ['Leiharbeit', 'xw xw--neg'], ['Leiharbeit', 'xw']]);
+  // Fremdtext bleibt Text
+  assert.equal(await s.page.locator(`${card} .desc img`).count(), 0);
+  assert.equal(await s.page.evaluate(() => window.__xss), undefined);
+  assert.match(await s.page.innerText(`${card} .desc-struct`), /<img src=x/);
+  // Originaltext umschalten und zurück
+  const tg = `${card} button[data-desc-orig]`;
+  assert.equal(await s.page.innerText(tg), 'Originaltext anzeigen');
+  await s.page.click(tg);
+  assert.equal(await s.page.isVisible(`${card} .desc-struct`), false);
+  assert.match(await s.page.innerText(`${card} .desc-orig`), /^Muster GmbH sucht Verstärkung\.\nWir bieten\n- 30 Tage Urlaub/);
+  assert.equal(await s.page.innerText(tg), 'Aufbereitet anzeigen');
+  await s.page.click(tg);
+  assert.equal(await s.page.isVisible(`${card} .desc-struct`), true);
+  assert.equal(await s.page.isVisible(`${card} .desc-orig`), false);
+});
+
+test('[simuliert] Aufklappbereiche in Karten erben nicht die große Kopfzeilen-Schrift der Funde-/Automatik-Karte', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-2', description: 'Ihre Aufgaben\n- Wartung\nKontakt\nTel. 1' }] });
+  await s.page.click('.fund[data-ref="S-2"] button[data-desc]');
+  const fs = await s.page.$eval('.fund[data-ref="S-2"] .desc-more summary', e => [getComputedStyle(e).fontSize, getComputedStyle(e).display]);
+  const head = await s.page.$eval('#funde-card > summary', e => getComputedStyle(e).fontSize);
+  assert.ok(parseFloat(fs[0]) < parseFloat(head), `${fs[0]} < ${head}`);
+  assert.notEqual(fs[1], 'flex');
+});
+
 test('[simuliert] Kopf ohne Koffer-Symbol; Ausschlusswörter-Hilfe erklärt Komma, ganzes Wort, Stern und Verneinung', { skip }, async t => {
   const s = await session(t);
   assert.equal(await s.page.locator('.header__icon, .header svg path[d^="M20 7h-4V5"]').count(), 0);
@@ -829,6 +877,9 @@ test('[simuliert] Anzeigentext: auf Antippen geladen (einmal), nur als Text, Zei
   const first = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
   const c1 = resultCard(first);
   await s.page.click(`${c1} button[data-desc]`); await s.page.waitForTimeout(300);
+  // aufbereitet: „Ihre Aufgaben“ wird zum Abschnitt „🔧 Aufgaben“
+  assert.match(await s.page.innerText(`${c1} .desc-struct`), /🔧 Aufgaben\s+<b>Wartung<\/b> von Anlagen/);
+  await s.page.click(`${c1} button[data-desc-orig]`);   // Originaltext: nur Markdown-Zeichen entfernt
   const txt = await s.page.innerText(`${c1} .desc`);
   assert.match(txt, /Laut BA: Zeitarbeit/); assert.match(txt, /<b>Wartung<\/b> von Anlagen/);
   assert.match(txt, /^Ihre Aufgaben$/m, 'ohne ##'); assert.match(txt, /Elektriker\*in gern auch Quereinsteiger, 3 \* 8 h/, 'ohne \\ und **');
@@ -912,15 +963,16 @@ test('[simuliert] Anzeigentext: Ausschlusswörter farbig markiert, verneinte dur
   await s.page.click('.fund[data-ref="X-1"] button[data-desc]');
   const box = '.fund[data-ref="X-1"] .desc';
   assert.match(await s.page.innerText(box), /Ausschlusswörter im Text \(blenden hier nicht aus\): Zeitarbeit 2× \(davon 1× verneint\), Lager\* 1×/);
-  assert.deepEqual(await s.page.$$eval(`${box} mark`, ms => ms.map(m => [m.textContent, m.classList.contains('xw--neg')])),
-    [['Zeitarbeit', true], ['Zeitarbeit', false], ['Lagerist', false]]);
+  for (const view of ['.desc-struct', '.desc-orig'])   // gleiche Markierung in beiden Ansichten
+    assert.deepEqual(await s.page.$$eval(`${box} ${view} mark`, ms => ms.map(m => [m.textContent, m.classList.contains('xw--neg')])),
+      [['Zeitarbeit', true], ['Zeitarbeit', false], ['Lagerist', false]], view);
   assert.equal(await s.page.locator(`${box} b`).count(), 0, 'BA-Text bleibt Text');
   // Trefferkarte: Wörter der manuellen Suche
   await s.page.fill('#exclude-words', 'Wartung');
   await manualSearch(s);
   const ref = await s.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');
   await s.page.click(`${resultCard(ref)} button[data-desc]`); await s.page.waitForTimeout(300);
-  assert.deepEqual(await s.page.$$eval(`${resultCard(ref)} .desc mark`, ms => ms.map(m => m.textContent)), ['Wartung']);
+  assert.deepEqual(await s.page.$$eval(`${resultCard(ref)} .desc-struct mark`, ms => ms.map(m => m.textContent)), ['Wartung']);
 });
 
 

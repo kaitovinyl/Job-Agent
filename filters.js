@@ -194,7 +194,116 @@
     });
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch };
+  // ---------- Anzeigentext aufbereiten (nur Darstellung, ändert keine Filterung) ----------
+  // Zerlegt den (bereits von Markdown befreiten) Text in Abschnitte. Erkannt werden typische Überschriften
+  // („Ihre Aufgaben“, „Dein Profil“, „Wir bieten“ …) und Aufzählungen. Unbekannter Aufbau → ein Abschnitt „text“.
+  const DESC_KINDS = [   // Reihenfolge = Prüfreihenfolge (spezielle zuerst)
+    ['angebot',   /wir bieten|unser angebot|vorteil|benefits|we offer|darauf (kannst|können|dürfen)|freu(e|t|en)? (dich|sie|euch) auf|\bbieten\b|erwartet (dich|sie|euch) bei uns|bei uns erwartet|gute gründe|unsere leistungen|zusatzleistung|warum (wir|du|sie|uns)|deine perspektive|das bekommst du|wir schätzen|vergütung|gehalt|work-life|weiterentwicklung|entwicklungsmöglich/],
+    ['aufgaben',  /aufgabe|tätigkeit|responsibilit|your role|tasks|was (dich|sie|euch) erwartet|(deine|ihre) rolle|stellenbeschreibung|(dein|ihr) job|was du (tust|machst)|das (machst|tust) du|deine mission/],
+    ['profil',    /profil|anforderung|requirement|qualifikation|qualification|mitbring|bring(st|en|t)? (du |sie |ihr )?mit|voraussetzung|erwarten wir|was wir (von (dir|ihnen) )?erwarten|wünschen wir uns|du bringst|sie bringen|kenntnisse|zeichnet (dich|sie) aus|wen wir suchen|was du (kannst|hast)|das solltest du|ist uns wichtig|überzeugst du|überzeugen sie/],
+    ['bewerbung', /bewerb|kontakt|ansprechp|interesse|so geht|noch fragen|klingt gut|neugierig|haben wir (dich|sie|dein|ihr)/],
+    ['firma',     /über uns|wer wir sind|unternehmen|über die|über das|beschreibung|wir sind|wir über uns|arbeitgeber|unser team|das sind wir/],
+  ];
+  const BULLET = /^(?:[-–—•*·▪●◦■□✓✔✅►▶➤➔→+]|\d{1,2}[.)])\s+/;
+  const APPLY_LINE = /^(haben wir|interesse|wir freuen uns|freuen wir uns|bewirb|bewerben sie|sende|senden sie|schick|ihre bewerbung|deine bewerbung|jetzt bewerben|bei fragen|fragen\?|für fragen|ansprechpartner|ihr ansprechpartner|dein ansprechpartner)/i;
+  const APPLY_ANY = /bewerben sie sich|bewirb dich|freuen uns auf (ihre|deine|eure) bewerbung|senden sie (uns )?ihre|schick(e|t)? uns (deine|eure)|ihre aussagekräftige bewerbung|deine aussagekräftige bewerbung/i;
+  const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/;
+  // Zeilen ohne übrig gebliebene Markdown-Sternchen („Das erwartet dich:**“) und ohne leere Zeilen
+  const descLines = text => String(text || '').split(/\r?\n/).map(l => l.replace(/\*\*|__/g, '').trim()).filter(Boolean);
+  // Keine Überschriften: Stellentitel („… (m/w/d)“) und BA-Metadaten
+  const NOT_HEADING = /\(\s*[mwdfi]\s*\/|\b[mwd]\/[mwd]\/[mwd]\b|tätigkeits-?id|tätigkeitskategorie|tätigkeitsinfo|kennziffer|referenznummer/i;
+  function headingKind(line) {
+    const l = line.toLowerCase().replace(/[:!?.]+$/, '').trim();
+    const words = l.split(/\s+/).length;
+    if (!l || line.length > 70 || words > 9 || NOT_HEADING.test(line)) return null;
+    let kind = null;
+    for (const [k, re] of DESC_KINDS) if (re.test(l)) { kind = k; break; }
+    // Ganze Sätze sind keine Überschrift („Du verfügst über Deutschkenntnisse …“) – außer beim Bewerbungsteil
+    if (kind && kind !== 'bewerbung' && !line.includes(':') && (words > 6 || (/[.!]$/.test(line) && words > 3))) return null;
+    if (kind) return kind;
+    return /:\s*$/.test(line) && line.length <= 50 && !/\d/.test(line) ? 'sonst' : null;
+  }
+  function structureDesc(text) {
+    const lines = descLines(text);
+    const sections = [];
+    let cur = { kind: 'intro', title: '', blocks: [] };
+    const push = () => { if (cur.blocks.length) sections.push(cur); };
+    for (const line of lines) {
+      const bullet = BULLET.test(line);
+      const kind = bullet ? null : headingKind(line);
+      if (kind) { push(); cur = { kind, title: line.replace(/[:\s]+$/, ''), blocks: [] }; continue; }
+      if (!bullet && cur.kind !== 'bewerbung' && (APPLY_LINE.test(line) || APPLY_ANY.test(line) || (EMAIL.test(line) && cur.kind !== 'intro'))) {
+        push(); cur = { kind: 'bewerbung', title: '', blocks: [] };
+      }
+      if (bullet) {
+        const item = line.replace(BULLET, '').trim();
+        const last = cur.blocks[cur.blocks.length - 1];
+        if (last && last.type === 'list') last.items.push(item); else cur.blocks.push({ type: 'list', items: [item] });
+      } else cur.blocks.push({ type: 'p', text: line });
+    }
+    push();
+    const main = sections.some(x => /^(aufgaben|profil|angebot)$/.test(x.kind));
+    if (main) return { structured: true, sections };
+    // Ohne erkennbare Hauptabschnitte: Text bleibt vorn (er kann die Aufgaben enthalten), nur Bewerbung/Unternehmen
+    // mit eigener Überschrift kommen nach hinten.
+    const out = [];
+    for (const x of sections) {
+      const back = x.kind === 'bewerbung' || (x.kind === 'firma' && x.title);
+      const kind = back ? x.kind : 'text';
+      const blocks = (!back && x.title ? [{ type: 'p', text: x.title }] : []).concat(x.blocks);
+      const last = out[out.length - 1];
+      if (last && last.kind === kind) last.blocks.push(...blocks); else out.push({ kind, title: back ? x.title : '', blocks });
+    }
+    return { structured: false, sections: out };
+  }
+  // Schlüsselinfos „auf einen Blick“: je Thema die erste Fundstelle als kurzer Ausschnitt aus dem Text
+  // (keine eigene Deutung – der Ausschnitt zeigt, was dort steht, inkl. „keine …“).
+  const NO_SHIFT = /geschicht|vielschicht|schichtig|beschicht|oberschicht|deckschicht|schutzschicht|zielgruppe/i;
+  const FACTS = [   // [Symbol, Thema, Muster, Pflicht-Umfeld in derselben Zeile, ausschließen]
+    ['💶', 'Gehalt',       /\b\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?\s?(?:-|–|bis)?\s?(?:\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?\s?)?(?:€|euro|eur)(?![a-zäöü])|€\s?\d/i, /gehalt|lohn|vergüt|verdien|brutto|einkommen|entgelt|stunde|std|monat|jahr/i, /zuschuss|steuerfrei|gutschein|rabatt|sachbezug|bonus|prämie|zulage|zuschlag|jobrad|fahrrad|ticket/i],
+    ['📄', 'Tarif',        /\b(tvöd|tv-?l|tv-?v|tv-?n|ig ?metall|tarifvertrag\w*|tarifgebunden\w*|tarifbindung|tariflich\w*|übertariflich\w*|nach tarif|entgeltgruppe\s?\d*)/i],
+    ['⏱', 'Stunden',      /\b\d{2}(?:[,.]\d{1,2})?\s?(?:h|std\.?|stunden)(?:[\s/-]*|\s+pro\s+|\s+in der\s+)(?:woche|wochenstunden)|\b\d{2}(?:[,.]\d)?-stunden-woche/i],
+    ['🏖', 'Urlaub',       /\b\d{2}\s?(?:arbeits|urlaubs)?tage?\b[^.\n]{0,15}urlaub|urlaub\w*[^.\n]{0,12}\b\d{2}\s?(?:arbeits)?tage|\b\d{2}\s?urlaubstage/i],
+    ['🔄', 'Schicht',      /[\wäöüß-]*schicht[\wäöüß-]*/i, null, NO_SHIFT],
+    ['📟', 'Bereitschaft', /[\wäöüß-]*(rufbereitschaft|bereitschaftsdienst)[\wäöüß-]*/i],
+    ['🧳', 'Reisen',       /reisetätigkeit\w*|reisebereitschaft|montage(?:einsätze|einsatz|tätigkeit)\w*|montagebereitschaft|auswärtstätigkeit\w*|bundesweit\w*|deutschlandweit\w*/i],
+    ['🚗', 'Führerschein', /[\wäöüß-]*führerschein\w*(?:\s*(?:der\s*)?klassen?)?(?:\s*[a-z]{1,2}e?\b(?:\s*(?:\/|,|und|oder)\s*[a-z]{1,2}e?\b)*)?/i],
+  ];
+  // Kurzer Ausschnitt um die Fundstelle: bis zu 2 Wörter davor, 3 danach, nie über ein Satz- oder Aufzählungsende hinweg
+  function snippet(line, start, end) {
+    const toks = [];
+    line.replace(/\S+/g, (w, i) => { toks.push({ w, i, e: i + w.length }); return w; });
+    const ends = w => /[.;!?:]$/.test(w) && !/^\d[\d.,]*$/.test(w) && !/^(z\.?b|ca|bzw|u\.a|inkl|ggf|evtl|std|nr|max|min)\.?$/i.test(w);
+    const sep = w => /^[✓✔✅•·▪●◦■□►▶➤➔→|]+$|^[-–—]$/.test(w);
+    let a = toks.findIndex(t => t.e > start), b = a;
+    while (b + 1 < toks.length && toks[b + 1].i < end) b++;
+    for (let n = 0; n < 2 && a > 0 && !ends(toks[a - 1].w) && !sep(toks[a - 1].w) && !/[✓✔•]/.test(toks[a - 1].w); n++) a--;
+    for (let n = 0; n < 3 && b + 1 < toks.length && !ends(toks[b].w) && !sep(toks[b + 1].w) && !/[✓✔•]/.test(toks[b + 1].w); n++) b++;
+    let out = line.slice(toks[a].i, toks[b].e).replace(BULLET, '').trim();
+    if ((out.match(/\(/g) || []).length > (out.match(/\)/g) || []).length) out = out.slice(0, out.lastIndexOf('(')).trim();
+    if ((out.match(/\)/g) || []).length > (out.match(/\(/g) || []).length && out.startsWith('(') === false) out = out.replace(/\)+$/, '');
+    out = out.replace(/^\(([^()]*)\)$/, '$1').replace(/[,;:.\s-]+$/, '').replace(/^[/\s]+/, '').trim();
+    if (out.length > 60) out = out.slice(0, 59).replace(/\s+\S*$/, '') + ' …';
+    return out;
+  }
+  function descFacts(text) {
+    const lines = descLines(text);
+    const out = [];
+    for (const [icon, label, re, ctx, not] of FACTS) {
+      const g = new RegExp(re.source, 'gi');
+      found: for (const line of lines) {
+        if (ctx && !ctx.test(line)) continue;
+        for (const m of line.matchAll(g)) {
+          if (not && not.test(not === NO_SHIFT ? m[0] : line)) continue;
+          out.push({ icon, label, text: snippet(line, m.index, m.index + m[0].length) });
+          break found;
+        }
+      }
+    }
+    return out;
+  }
+
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

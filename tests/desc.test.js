@@ -1,0 +1,76 @@
+// Lokal: Anzeigentext aufbereiten (filters.js structureDesc / descFacts) – nur Darstellung, keine Filterung.
+// Beispieltexte nachgebaut nach dem Aufbau echter BA-Anzeigen (Stichprobe 60 Anzeigen, 15.12.26).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const F = require('../filters.js');
+
+const AD = [
+  'Muster GmbH, Musterstadt',
+  'Industriemechaniker (m/w/d) Instandhaltung',
+  'Seit 1950 sind wir Spezialist für Fördertechnik.',
+  'Deine Aufgaben:**',
+  '- Wartung und Instandhaltung von Anlagen',
+  '- Fehlersuche an Hydraulik und Pneumatik',
+  'Das bringst du mit',
+  '• Abgeschlossene Ausbildung als Industriemechaniker',
+  '• Führerschein Klasse B',
+  'Du verfügst idealerweise über Erfahrung in der Instandhaltung und arbeitest gern im Team.',
+  'Wir bieten',
+  '✓ 30 Tage Urlaub',
+  '✓ Bezahlung nach TVöD',
+  '✓ 38,5-Stunden-Woche',
+  'Haben wir dein Interesse geweckt?',
+  'Dann bewirb dich unter jobs@muster.de',
+].join('\n');
+
+test('[lokal] Anzeigentext: Abschnitte Aufgaben/Anforderungen/Angebot, Aufzählungen als Liste, Einleitung und Bewerbung erkannt', () => {
+  const r = F.structureDesc(AD);
+  assert.equal(r.structured, true);
+  assert.deepEqual(r.sections.map(s => s.kind), ['intro', 'aufgaben', 'profil', 'angebot', 'bewerbung']);
+  const [intro, auf, prof, ang, bew] = r.sections;
+  assert.equal(intro.blocks.length, 3, 'Firma, Stellentitel (m/w/d) und Satz bleiben Einleitung – keine Überschrift');
+  assert.equal(auf.title, 'Deine Aufgaben', 'übrig gebliebene ** und : entfernt');
+  assert.deepEqual(auf.blocks, [{ type: 'list', items: ['Wartung und Instandhaltung von Anlagen', 'Fehlersuche an Hydraulik und Pneumatik'] }]);
+  assert.deepEqual(prof.blocks.map(b => b.type), ['list', 'p'], 'ganzer Satz bleibt Absatz im Profil, wird keine Überschrift');
+  assert.equal(ang.blocks[0].items.length, 3);
+  assert.equal(bew.title, 'Haben wir dein Interesse geweckt?');
+  assert.equal(bew.blocks.length, 1);
+});
+
+test('[lokal] Anzeigentext: keine Überschrift aus Stellentitel, BA-Metadaten oder Sätzen', () => {
+  for (const line of ['Schlosser / Mechaniker mit Metallbaukenntnissen (m/w/d)', 'Tätigkeitsinfo Tätigkeits-ID', 'Tätigkeitskategorie',
+    'Wir sind nur so gut, wie unsere Mitarbeiter.', 'Sie haben Kenntnisse in Dieselmotorentechnik und Elektronik.', 'Ihr Einsatzort befindet sich in Berlin']) {
+    const r = F.structureDesc(`${line}\nIhre Aufgaben\n- Wartung`);
+    assert.equal(r.sections[0].kind, 'intro', line);
+    assert.equal(r.sections[0].title, '', line);
+  }
+  // typische Überschriften
+  const kinds = { 'Ihr Profil': 'profil', 'Was bringen Sie mit?': 'profil', 'Das ist uns wichtig': 'profil', '✔️ Das bringen Sie mit': 'profil',
+    'Das erwartet dich bei uns:': 'angebot', 'Deine Vorteile': 'angebot', 'Vergütung': 'angebot', 'Responsibilities': 'aufgaben',
+    'Tätigkeiten': 'aufgaben', 'Ansprechpartner': 'bewerbung', 'Über uns': 'firma', 'Ergänzende Informationen:': 'sonst' };
+  for (const [h, k] of Object.entries(kinds)) assert.equal(F.structureDesc(`Intro\n${h}\n- x\nIhre Aufgaben\n- y`).sections[1].kind, k, h);
+});
+
+test('[lokal] Anzeigentext ohne erkennbare Abschnitte: Text bleibt vorn, nur Bewerbung kommt nach hinten', () => {
+  const r = F.structureDesc('Du hast Lust auf Technik?\n- Du wartest CNC-Maschinen\n- Du behebst Störungen\nBewerbung\nSende deine Bewerbung an:\nFirma GmbH');
+  assert.equal(r.structured, false);
+  assert.deepEqual(r.sections.map(s => s.kind), ['text', 'bewerbung']);
+  assert.deepEqual(r.sections[0].blocks.map(b => b.type), ['p', 'list']);
+  assert.deepEqual(F.structureDesc('').sections, [], 'leerer Text');
+});
+
+test('[lokal] Auf einen Blick: Ausschnitte aus dem Text, Verneinung bleibt sichtbar, keine Fehltreffer', () => {
+  const f = t => Object.fromEntries(F.descFacts(t).map(x => [x.label, x.text]));
+  assert.deepEqual(f(AD), { Tarif: 'Bezahlung nach TVöD', Stunden: '38,5-Stunden-Woche', Urlaub: '30 Tage Urlaub', 'Führerschein': 'Führerschein Klasse B' });
+  assert.equal(f('Vergütung: 45.000 bis 55.000 € Jahresgehalt').Gehalt, '45.000 bis 55.000 € Jahresgehalt', 'Zahl nicht zerschnitten, Ausschnitt endet am Doppelpunkt');
+  assert.equal(f('Zuschuss zur Kantine von 49 € pro Monat').Gehalt, undefined, 'Zuschuss ist kein Gehalt');
+  assert.equal(f('20-24€ pro Stunde').Gehalt, '20-24€ pro Stunde');
+  assert.equal(f('Keine Schichtarbeit').Schicht, 'Keine Schichtarbeit', 'Verneinung steht im Ausschnitt');
+  assert.equal(f('Mit über 150 Jahren Firmengeschichte und vielschichtigen Aufgaben').Schicht, undefined, 'Geschichte/vielschichtig ≠ Schicht');
+  assert.equal(f('Bereitschaft zur Schichtarbeit (3-Schicht-Modell)').Schicht, 'Bereitschaft zur Schichtarbeit (3-Schicht-Modell)');
+  assert.equal(f('Teilnahme an der Rufbereitschaft').Bereitschaft, 'an der Rufbereitschaft', 'höchstens 2 Wörter davor');
+  assert.equal(f('Hohe Reisebereitschaft und Freude am Kundenkontakt').Reisen, 'Hohe Reisebereitschaft und Freude am');
+  assert.ok(F.descFacts('x'.repeat(10)).length === 0);
+  for (const x of F.descFacts(AD + '\n' + 'Sehr lange Zeile mit 30 Tage Urlaub und dazu noch sehr vielen weiteren Wörtern die niemand braucht'))
+    assert.ok(x.text.length <= 62, x.text);
+});

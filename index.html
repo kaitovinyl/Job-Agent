@@ -465,9 +465,9 @@
     .row-btns > button { flex: 1 1 0; min-width: 0; margin-top: 0; }
     .form-msg { font-size: .8125rem; margin-top: var(--space-sm); color: var(--text-secondary); }
     .form-msg.error { color: var(--danger); }
-    .funde-card summary, .auto-card summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+    .funde-card > summary, .auto-card > summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer;
       font-family: var(--font-title); font-size: 1.0625rem; font-weight: 700; list-style: none; }
-    .funde-card summary::-webkit-details-marker, .auto-card summary::-webkit-details-marker { display: none; }
+    .funde-card > summary::-webkit-details-marker, .auto-card > summary::-webkit-details-marker { display: none; }
     .funde-card[open] .auto-chev { transform: rotate(180deg); }
     .funde-tabs { display: flex; gap: 4px; margin-top: var(--space-md); border-bottom: 1px solid var(--border); }
     .funde-tabs button { flex: 1 1 0; min-width: 0; background: none; border: none; border-bottom: 2px solid transparent;
@@ -509,6 +509,25 @@
       color: var(--text-muted); font-size: .9375rem; line-height: 1; cursor: pointer; font-family: inherit; }
     .desc { white-space: pre-line; font-size: .8125rem; line-height: 1.45; color: var(--text-secondary); margin-top: 8px; padding: 8px 10px;
       background: var(--bg-input); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+    /* Aufbereiteter Anzeigentext */
+    .desc-struct, .desc-plain { white-space: normal; }
+    .desc-struct p, .desc-plain p { margin: 4px 0; }
+    .desc-struct ul, .desc-plain ul { margin: 4px 0 6px; padding-left: 1.15em; display: grid; gap: 3px; }
+    .desc-sec { margin-top: 10px; }
+    .desc-sec h4 { font-size: .875rem; font-weight: 700; color: var(--text-primary); margin: 0 0 2px; }
+    .desc-facts { margin: 2px 0 4px; padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); }
+    .desc-facts__t { font-size: .75rem; font-weight: 700; color: var(--text-muted); margin: 0 0 6px !important; }
+    .desc-facts__list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .desc-fact { font-size: .78rem; line-height: 1.35; padding: 3px 9px; border-radius: 999px; background: var(--bg-input);
+      border: 1px solid var(--border); color: var(--text-primary); max-width: 100%; overflow-wrap: anywhere; }
+    .desc-more { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 6px; }
+    .desc-more summary { list-style: none; cursor: pointer; color: var(--accent-text); font-weight: 600; padding: 6px 8px; margin-left: -8px;
+      border-radius: var(--radius-md); display: inline-block; }
+    .desc-more summary::-webkit-details-marker { display: none; }
+    .desc-more[open] summary span { display: inline-block; transform: rotate(180deg); }
+    .desc-orig { white-space: pre-line; }
+    .desc-toggle { margin-top: 8px; font-size: .8125rem; font-weight: 600; padding: 6px 8px; margin-left: -8px; }
+    mark.ww { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); border-radius: 3px; padding: 0 2px; }
     .desc__flags { font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
     .desc__flags--warn { color: var(--amber); }
     .desc__xw { color: var(--amber); margin-bottom: 6px; }
@@ -1307,13 +1326,19 @@ function excludedMark(job) {
 }
 // Ausschlusswörter farbig markieren (gleiche Regel wie beim Ausblenden). Verneinte („keine Zeitarbeit“) grau
 // durchgestrichen: Sie zählen nicht. Liefert entschärftes HTML.
-function markWords(text, words) {
+// Optional: Wunschwörter grün (gleiche Wortregel; verneinte werden nicht markiert).
+function markWords(text, words, wish = []) {
   const t = String(text ?? '');
-  const hits = words.length ? JobFilters.excludeMatches(t, words) : [];
+  const hits = (words.length ? JobFilters.excludeMatches(t, words) : []).map(h => ({ ...h, cls: h.negated ? 'xw xw--neg' : 'xw' }));
+  if (wish.length) for (const h of JobFilters.excludeMatches(t, wish)) {
+    if (!h.negated && !hits.some(x => h.start < x.end && x.start < h.end)) hits.push({ ...h, cls: 'ww' });
+  }
+  hits.sort((a, b) => a.start - b.start);
+  const title = { 'xw': 'Ausschlusswort', 'xw xw--neg': 'verneint – zählt nicht', 'ww': 'Wunschwort' };
   let out = '', pos = 0;
   for (const h of hits) {
     out += escHtml(t.slice(pos, h.start));
-    out += `<mark class="xw${h.negated ? ' xw--neg' : ''}" title="${h.negated ? 'verneint – zählt nicht' : 'Ausschlusswort'}">${escHtml(t.slice(h.start, h.end))}</mark>`;
+    out += `<mark class="${h.cls}" title="${title[h.cls]}">${escHtml(t.slice(h.start, h.end))}</mark>`;
     pos = h.end;
   }
   return out + escHtml(t.slice(pos));
@@ -2241,7 +2266,36 @@ function descWords(btn, ref) {
   const auto = autoSearches.filter(s => (f.searchIds || []).includes(s.id)).flatMap(s => (s.filters && s.filters.excludeWords) || []);
   return [...new Set([...auto, ...own])];
 }
-function fillDesc(box, d, words = []) {
+// Wunschwörter: die der automatischen Suche(n), die den Fund gefunden haben (Treffer der manuellen Suche: keine)
+function descWish(btn, ref) {
+  if (!btn.closest('.fund')) return [];
+  const f = funde.find(x => x.refnr === ref) || {};
+  return [...new Set(autoSearches.filter(s => (f.searchIds || []).includes(s.id)).flatMap(s => s.wishWords || []))];
+}
+// Aufbereitete Fassung: „Auf einen Blick“, dann Aufgaben / Anforderungen / Angebot, Rest eingeklappt.
+// Alles über markWords → entschärft; nur <mark> und die festen Gliederungs-Tags kommen hinzu.
+const DESC_SEC = { aufgaben: '🔧 Aufgaben', profil: '🎓 Anforderungen', angebot: '🎁 Angebot' };
+function descHtml(text, words, wish) {
+  const m = t => markWords(t, words, wish);
+  const blocks = bs => bs.map(b => (b.type === 'list' ? `<ul>${b.items.map(i => `<li>${m(i)}</li>`).join('')}</ul>` : `<p>${m(b.text)}</p>`)).join('');
+  const sec = x => `<section class="desc-sec desc-sec--${x.kind}"><h4>${DESC_SEC[x.kind] || '📌 ' + escHtml(x.title)}</h4>${blocks(x.blocks)}</section>`;
+  const facts = JobFilters.descFacts(text);
+  let out = facts.length ? `<div class="desc-facts"><p class="desc-facts__t">Auf einen Blick</p><div class="desc-facts__list">${
+    facts.map(f => `<span class="desc-fact" title="${escHtml(f.label)} – Ausschnitt aus dem Anzeigentext">${f.icon} ${m(f.text)}</span>`).join('')}</div></div>` : '';
+  const r = JobFilters.structureDesc(text);
+  const rank = k => ['text', 'aufgaben', 'profil', 'angebot', 'sonst'].indexOf(k);
+  const front = r.sections.filter(x => rank(x.kind) >= 0).sort((a, b) => rank(a.kind) - rank(b.kind));
+  const back = r.sections.filter(x => rank(x.kind) < 0);
+  out += front.map(x => (x.kind === 'text' ? `<div class="desc-plain">${blocks(x.blocks)}</div>` : sec(x))).join('');
+  if (back.length) {
+    const label = { intro: 'Einleitung', firma: 'Unternehmen', bewerbung: 'Bewerbung & Kontakt' };
+    const names = [...new Set(back.map(x => label[x.kind]))].join(', ');
+    out += `<details class="desc-more"><summary>${names} <span aria-hidden="true">▾</span></summary>${
+      back.map(x => `<section class="desc-sec desc-sec--${x.kind}">${x.title ? `<h4>${escHtml(x.title)}</h4>` : ''}${blocks(x.blocks)}</section>`).join('')}</details>`;
+  }
+  return out;
+}
+function fillDesc(box, d, words = [], wish = []) {
   box.textContent = '';
   const flags = document.createElement('p');
   const list = [d.temp && 'Zeitarbeit', d.agency && 'private Arbeitsvermittlung'].filter(Boolean);
@@ -2260,14 +2314,28 @@ function fillDesc(box, d, words = []) {
     box.append(p);
   }
   const body = document.createElement('div');
-  if (text) body.innerHTML = markWords(text, words);   // entschärft, nur <mark> kommt hinzu
-  else body.textContent = 'Die BA liefert zu dieser Stelle keinen Anzeigentext.';
+  if (text) {
+    // aufbereitet (Standard) und Originaltext; Umschalten per Knopf
+    body.innerHTML = `<div class="desc-struct">${descHtml(text, words, wish)}</div>`
+      + `<div class="desc-orig" hidden>${markWords(text, words, wish)}</div>`
+      + '<button type="button" class="link-btn desc-toggle" data-desc-orig aria-pressed="false">Originaltext anzeigen</button>';
+  } else body.textContent = 'Die BA liefert zu dieser Stelle keinen Anzeigentext.';
   box.append(body);
   const up = document.createElement('div');
   up.className = 'desc-up';
   up.innerHTML = '<button type="button" data-desc-up aria-label="Zum Anfang dieser Stelle" title="Zum Anfang dieser Stelle">↑</button>';
   box.append(up);
 }
+// Umschalten aufbereitet ↔ Originaltext
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-desc-orig]');
+  if (!b) return;
+  const orig = b.parentElement.querySelector('.desc-orig'), struct = b.parentElement.querySelector('.desc-struct');
+  const showOrig = orig.hidden;
+  orig.hidden = !showOrig; struct.hidden = showOrig;
+  b.textContent = showOrig ? 'Aufbereitet anzeigen' : 'Originaltext anzeigen';
+  b.setAttribute('aria-pressed', String(showOrig));
+});
 // ↑ am Textende: zum Kopf (Titel) der eigenen Karte scrollen; der Knopf „Anzeigentext“ ist dann sichtbar zum Einklappen
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-desc-up]');
@@ -2289,10 +2357,10 @@ document.addEventListener('click', async e => {
   if (!box) { box = document.createElement('div'); box.className = 'desc'; wrap.append(box); }
   box.hidden = false; btn.setAttribute('aria-expanded', 'true');
   const stored = funde.find(f => f.refnr === ref && f.description);
-  const words = descWords(btn, ref);
-  if (stored) return fillDesc(box, stored, words);
+  const words = descWords(btn, ref), wish = descWish(btn, ref);
+  if (stored) return fillDesc(box, stored, words, wish);
   box.textContent = 'Lädt …';
-  try { fillDesc(box, await loadDetail(ref), words); } catch (err) { box.textContent = `Anzeigentext nicht abrufbar: ${err.message}`; }
+  try { fillDesc(box, await loadDetail(ref), words, wish); } catch (err) { box.textContent = `Anzeigentext nicht abrufbar: ${err.message}`; }
 });
 // Wischen: waagerechte Bewegung > 60 px und deutlich mehr waagerecht als senkrecht
 (() => {

@@ -515,6 +515,26 @@ test('[simuliert] PC (1440 px): breitere Spalte, Anzeigentext größer; Maus-Hov
   assert.equal(await s.page.$eval('.app', e => Math.round(e.getBoundingClientRect().width)), 412, 'Handy unverändert');
 });
 
+test('[simuliert] Lesehilfe: Schlagwörter fett (aufbereitet und Original); Ausschluss-/Wunschwörter haben Vorrang, kein Doppel-Markup', { skip }, async t => {
+  const desc = 'Ihre Aufgaben\n- Arbeit im Schichtbetrieb an Hydraulik-Anlagen\nWir bieten\n- 30 Tage Urlaub und Urlaubsgeld\n- Keine Rufbereitschaft\n- Führerschein Klasse B erforderlich';
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-9', searchIds: ['a1b2c3d4e5f60718'], description: desc }],
+    searches: [sample({ wishWords: ['Hydraulik'], filters: { ...sample().filters, excludeWords: ['Schicht*'] } })] });
+  await s.page.waitForTimeout(300);
+  const card = '.fund[data-ref="S-9"]';
+  await s.page.click(`${card} button[data-desc]`);
+  // „Schichtbetrieb“ ist Ausschlusswort → nur orange, nicht zusätzlich fett
+  assert.deepEqual(await s.page.$$eval(`${card} .desc-struct section strong.kw`, e => e.map(x => x.textContent)),
+    ['30 Tage Urlaub', 'Urlaubsgeld', 'Keine Rufbereitschaft', 'Führerschein Klasse B']);
+  assert.deepEqual(await s.page.$$eval(`${card} .desc-struct section mark`, e => e.map(x => [x.textContent, x.className])), [['Schichtbetrieb', 'xw'], ['Hydraulik', 'ww']]);
+  assert.equal(await s.page.locator(`${card} .desc mark strong, ${card} .desc strong mark, ${card} .desc strong strong`).count(), 0, 'nichts verschachtelt');
+  assert.equal(await s.page.$eval(`${card} .desc-struct strong.kw`, e => getComputedStyle(e).fontWeight), '700');
+  // Chips „Auf einen Blick“ bleiben ohne Fettdruck; Fundstelle (dauerhaft markiert) enthält den Fettdruck
+  assert.equal(await s.page.locator(`${card} .desc-facts strong.kw`).count(), 0);
+  assert.equal(await s.page.locator(`${card} .desc-hit strong.kw`).count() > 0, true);
+  await s.page.click(`${card} button[data-desc-orig]`);
+  assert.deepEqual(await s.page.$$eval(`${card} .desc-orig strong.kw`, e => e.map(x => x.textContent)), ['30 Tage Urlaub', 'Urlaubsgeld', 'Keine Rufbereitschaft', 'Führerschein Klasse B']);
+});
+
 test('[simuliert] Knopf „Anzeigentext“ ist kaum größer als die Chips daneben', { skip }, async t => {
   const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-4', description: 'x' }] });
   const h = await s.page.$eval('.fund[data-ref="S-4"] button[data-desc]', e => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)]);

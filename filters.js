@@ -392,7 +392,42 @@
     return out;
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts, descRows, descKey: t => String(t || '').replace(BULLET, '').trim() };
+  // ---------- Lesehilfe: Schlagwörter im Anzeigentext (nur Darstellung) ----------
+  // Fett hervorgehoben werden Stellen, an denen man beim Überfliegen hängen bleiben soll: Schicht, Bereitschaft,
+  // Führerschein, Urlaub, Gehalt/Lohn, Tarif, Arbeitszeit, Befristung, Reisen, Zeitarbeit, Sprachkenntnisse.
+  // Ein vorangestelltes „kein/keine/ohne“ wird mit hervorgehoben („keine Schichtarbeit“).
+  const LT = 'A-Za-zÄÖÜäöüß';
+  const W0 = `(?<![${LT}])`, WE = `(?![${LT}])`;
+  const MONEY = '\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?';
+  const KEYWORDS = [
+    [`[${LT}-]*(?:schicht|nachtarbeit|wochenendarbeit|wochenenddienst|feiertagsarbeit)[${LT}-]*`, NO_SHIFT],
+    [`[${LT}-]*(?:rufbereitschaft|bereitschaftsdienst)[${LT}-]*`],
+    [`${W0}(?:[${LT}-]*führerschein[${LT}]*(?:\\s*(?:der\\s*)?klassen?\\s*[A-Z]{1,2}1?E?(?![${LT}])(?:\\s*(?:\\/|,|und|oder)\\s*[A-Z]{1,2}1?E?(?![${LT}]))*)?|fahrerlaubnis[${LT}]*)`],
+    [`${W0}\\d{2}\\s?(?:arbeits|urlaubs)?tage?\\s+(?:jahres)?urlaub[${LT}]*|${W0}\\d{2}\\s?urlaubstage|${W0}[${LT}-]*urlaub[${LT}]*`],
+    [`${MONEY}\\s?(?:-|–|bis)\\s?${MONEY}\\s?(?:€|euro|eur)${WE}|${MONEY}\\s?(?:€|euro|eur)${WE}|€\\s?${MONEY}`],
+    [`${W0}[${LT}-]*(?:gehalt|vergütung|entgelt|entlohnung|bezahlung)[${LT}]*|${W0}(?:stunden|monats|brutto|grund|mindest)?lohn(?:es|s)?${WE}|${W0}löhne${WE}`],
+    [`${W0}(?:über)?tarif[${LT}]*|${W0}(?:tvöd|tv-?l|tv-?v|tv-?n|ig metall)${WE}`],
+    [`${W0}\\d{2}(?:[,.]\\d{1,2})?(?:\\s?|-)(?:stunden|std\\.?|h)(?:-woche|\\s?\\/\\s?woche|\\s+pro\\s+woche|\\s+in\\s+der\\s+woche|-wochen)?${WE}|${W0}[${LT}]*wochenstunden${WE}|${W0}(?:vollzeit|teilzeit|gleitzeit|homeoffice|home-office|mobiles arbeiten)${WE}`],
+    [`${W0}(?:un)?befristet[${LT}]*`],
+    [`${W0}(?:reisetätigkeit[${LT}]*|reisebereitschaft|montage(?:einsätze|einsatz|tätigkeit)[${LT}]*|auswärtstätigkeit[${LT}]*|bundesweit[${LT}]*|deutschlandweit[${LT}]*)`],   // nicht „weltweit“: meist „weltweit führend“
+    [`${W0}(?:zeitarbeit[${LT}]*|arbeitnehmerüberlassung|personaldienstleist[${LT}]*)`],
+    [`${W0}[${LT}]*(?:deutsch|englisch|sprach)kenntniss[${LT}]*|${W0}niveau\\s?[ABC][12]${WE}|${W0}[ABC][12][- ]niveau`],
+  ].map(([src, not]) => [new RegExp(src, 'gi'), not]);
+  function descKeywords(text) {
+    const t = String(text || '');
+    const out = [];
+    for (const [re, not] of KEYWORDS) for (const m of t.matchAll(re)) {
+      if (!m[0].trim() || (not && not.test(m[0]))) continue;
+      let start = m.index;
+      const neg = t.slice(Math.max(0, start - 12), start).match(/(?:^|[^A-Za-zÄÖÜäöüß])((?:kein(?:e|en|er|es)?|ohne)\s+)$/i);
+      if (neg) start -= neg[1].length;
+      out.push({ start, end: m.index + m[0].length });
+    }
+    out.sort((a, b) => a.start - b.start || b.end - a.end);
+    return out.filter((x, i, a) => !a.slice(0, i).some(y => x.start < y.end && y.start < x.end));   // keine Überlappung
+  }
+
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts, descRows, descKey: t => String(t || '').replace(BULLET, '').trim(), descKeywords };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

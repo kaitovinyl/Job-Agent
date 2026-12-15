@@ -120,3 +120,15 @@ test('[lokal] Als Überschrift ausgezeichnete Zeilen (### / **…**) gelten auch
   assert.equal(F.structureDesc('Intro\nUnsere Benefits sind wirklich toll und das bieten wir Ihnen\n- x').structured, false);
   assert.equal(F.descKey('• Wartung'), 'Wartung'); assert.equal(F.descKey('3) Punkt'), 'Punkt');
 });
+
+test('[lokal] Lesehilfe-Schlagwörter: Schicht, Urlaub, Gehalt, Führerschein … inkl. „keine“; keine Fehltreffer, keine Überlappung', () => {
+  const t = 'Wir bieten 30 Tage Urlaub, Urlaubsgeld, Bezahlung nach TVöD, 45.000 bis 55.000 € Jahresgehalt, 38,5-Stunden-Woche in Vollzeit, unbefristet. '
+    + 'Keine Schichtarbeit, aber Rufbereitschaft. Führerschein Klasse B und C1E, Deutschkenntnisse Niveau B2, bundesweite Montageeinsätze, keine Zeitarbeit, Stundenlohn 20 €.';
+  const k = F.descKeywords(t).map(r => t.slice(r.start, r.end));
+  assert.deepEqual(k, ['30 Tage Urlaub', 'Urlaubsgeld', 'Bezahlung', 'TVöD', '45.000 bis 55.000 €', 'Jahresgehalt', '38,5-Stunden-Woche', 'Vollzeit', 'unbefristet',
+    'Keine Schichtarbeit', 'Rufbereitschaft', 'Führerschein Klasse B und C1E', 'Deutschkenntnisse', 'Niveau B2', 'bundesweite', 'Montageeinsätze', 'keine Zeitarbeit', 'Stundenlohn', '20 €']);
+  const no = 'Mit 150 Jahren Firmengeschichte und vielschichtigen Aufgaben – weltweit führend. Das lohnt sich! Inhalt der Stelle.';
+  assert.deepEqual(F.descKeywords(no), [], 'Geschichte, vielschichtig, weltweit, lohnt, Inhalt');
+  const r = F.descKeywords('30 Tage Urlaub');
+  assert.equal(r.length, 1, 'eine Markierung, nicht „30 Tage Urlaub“ + „Urlaub“');
+});

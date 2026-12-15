@@ -540,6 +540,9 @@
     .desc-more[open] summary span { display: inline-block; transform: rotate(180deg); }
     .desc-orig { white-space: pre-line; }
     .desc-toggle { margin-top: 8px; font-size: .8125rem; font-weight: 600; padding: 6px 8px; margin-left: -8px; }
+    /* Lesehilfe: Schlagwörter (Schicht, Urlaub, Gehalt …) fett in Textfarbe – ohne Hintergrund, damit sie sich mit
+       Ausschluss-/Wunschwörtern (farbig hinterlegt) und den „Auf einen Blick“-Stellen nicht beißen */
+    strong.kw { font-weight: 700; color: var(--text-primary); }
     mark.ww { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); border-radius: 3px; padding: 0 2px; }
     .desc__flags { font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
     .desc__flags--warn { color: var(--amber); }
@@ -1349,11 +1352,15 @@ function excludedMark(job) {
 // Ausschlusswörter farbig markieren (gleiche Regel wie beim Ausblenden). Verneinte („keine Zeitarbeit“) grau
 // durchgestrichen: Sie zählen nicht. Liefert entschärftes HTML.
 // Optional: Wunschwörter grün (gleiche Wortregel; verneinte werden nicht markiert).
-function markWords(text, words, wish = [], spans = []) {
+function markWords(text, words, wish = [], spans = [], kw = false) {
   const t = String(text ?? '');
   const hits = (words.length ? JobFilters.excludeMatches(t, words) : []).map(h => ({ ...h, cls: h.negated ? 'xw xw--neg' : 'xw' }));
   if (wish.length) for (const h of JobFilters.excludeMatches(t, wish)) {
     if (!h.negated && !hits.some(x => h.start < x.end && x.start < h.end)) hits.push({ ...h, cls: 'ww' });
+  }
+  // Lesehilfe-Schlagwörter (fett) nur, wo kein Ausschluss-/Wunschwort liegt – die haben Vorrang
+  if (kw) for (const h of JobFilters.descKeywords(t)) {
+    if (!hits.some(x => h.start < x.end && x.start < h.end)) hits.push({ ...h, cls: 'kw' });
   }
   hits.sort((a, b) => a.start - b.start);
   const title = { 'xw': 'Ausschlusswort', 'xw xw--neg': 'verneint – zählt nicht', 'ww': 'Wunschwort' };
@@ -1362,7 +1369,8 @@ function markWords(text, words, wish = [], spans = []) {
     for (const h of hits) {
       const s = Math.max(h.start, a), e = Math.min(h.end, b);
       if (s >= e) continue;
-      out += escHtml(t.slice(pos, s)) + `<mark class="${h.cls}" title="${title[h.cls]}">${escHtml(t.slice(s, e))}</mark>`;
+      out += escHtml(t.slice(pos, s)) + (h.cls === 'kw' ? `<strong class="kw">${escHtml(t.slice(s, e))}</strong>`
+        : `<mark class="${h.cls}" title="${title[h.cls]}">${escHtml(t.slice(s, e))}</mark>`);
       pos = e;
     }
     return out + escHtml(t.slice(pos, b));
@@ -2326,7 +2334,7 @@ function descHtml(text, words, wish, shown = new Set()) {
       f.placed = true;
     }
     shown.add(t);
-    return markWords(t, words, wish, spans);
+    return markWords(t, words, wish, spans, true);
   };
   const title = t => { shown.add(t); return escHtml(t); };
   const blocks = bs => bs.map(b => (b.type === 'list' ? `<ul>${b.items.map(i => `<li>${m(i)}</li>`).join('')}</ul>`
@@ -2366,7 +2374,7 @@ function origHtml(text, words, wish, shown) {
       if (i < 0 || spans.some(sp => i < sp.end && sp.start < i + t.length)) continue;
       spans.push({ start: i, end: i + t.length, cut: true }); cut++;
     }
-    return markWords(line, words, wish, spans);
+    return markWords(line, words, wish, spans, true);
   }).join('\n');
   const note = cut ? '<p class="desc-cut-note"><span class="desc-cut">Markiert</span>: steht in der aufbereiteten Ansicht nicht wörtlich – meist Überschriften, die dort durch 🔧 / 🎓 / 🎁 ersetzt sind.</p>'
     : '<p class="desc-cut-note">Die aufbereitete Ansicht zeigt den ganzen Text – nur umsortiert.</p>';

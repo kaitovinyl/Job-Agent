@@ -103,8 +103,8 @@ test('[lokal] „•A•B•C“ in einer Zeile (Autohaus-Anzeigen) wird zur Lis
   assert.equal(r.sections[1].blocks[0].items[0], 'Unterstützung der Kollegen', 'nbsp entfernt');
   assert.equal(r.sections[3].blocks[0].items[2], 'Moderne Werkstätten & Verkaufsräume', 'amp; → &');
   // „Erfahrung in Reparatur und Wartung“ ist eine Anforderung, keine Aufgabe; zwei Leerzeichen vor „•“ trennen Listen
-  const r2 = F.structureDesc('Sie bearbeiten Reparaturaufträge. •Abgeschlossene Ausbildung•Erfahrung in computergestützter Reparatur und Wartung•Lernbereitschaft  •Leistungsgerechte Vergütung•Moderner Arbeitsplatz•Top qualifizierte Kollegen');
-  assert.deepEqual(r2.sections.map(s => [s.kind, s.blocks.map(b => b.type === 'list' ? b.items.length : 'p').join()]), [['intro', 'p'], ['profil', '3'], ['angebot', '3']]);
+  const r2 = F.structureDesc('Sie bearbeiten Reparaturaufträge. •Abgeschlossene Ausbildung•Erfahrung in computergestützter Reparatur und Wartung•Kenntnisse in Montage und Diagnose•Lernbereitschaft  •Leistungsgerechte Vergütung•Moderner Arbeitsplatz•Top qualifizierte Kollegen');
+  assert.deepEqual(r2.sections.map(s => [s.kind, s.blocks.map(b => b.type === 'list' ? b.items.length : 'p').join()]), [['intro', 'p'], ['profil', '4'], ['angebot', '3']]);
   // zu wenig Anhaltspunkte → keine Vermutung
   assert.equal(F.structureDesc('Text\n•Montag bis Freitag•Nähe Bahnhof').structured, false);
   // Anzeigen mit Überschriften werden nicht „vermutet“

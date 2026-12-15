@@ -479,6 +479,8 @@ test('[simuliert] Umschalten Original ↔ aufbereitet: Knopf bleibt unter dem Fi
   await s.page.setViewportSize({ width: 412, height: 800 });
   const card = '.fund[data-ref="S-5"]', tg = `${card} button[data-desc-orig]`;
   await s.page.click(`${card} button[data-desc]`);
+  // Manche Browser (u. a. Safari, teils Android) gleichen Größenänderungen nicht selbst aus – hier ebenso abgeschaltet
+  await s.page.addStyleTag({ content: 'html, body { overflow-anchor: none !important; }' });
   await s.page.$eval(tg, e => { e.scrollIntoView({ block: 'start' }); scrollBy(0, -150); });   // Knopf weit oben
   for (const label of ['Aufbereitet anzeigen', 'Originaltext anzeigen']) {
     const before = await s.page.$eval(tg, e => e.getBoundingClientRect().top);

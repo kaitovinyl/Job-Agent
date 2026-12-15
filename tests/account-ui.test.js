@@ -441,6 +441,43 @@ test('[simuliert] Anzeigentext aufbereitet: Auf einen Blick, Aufgaben/Anforderun
   assert.equal(await s.page.isVisible(`${card} .desc-orig`), false);
 });
 
+test('[simuliert] Auf einen Blick: Punkt antippen springt zur Textstelle (auch im eingeklappten Teil) und lässt sie aufleuchten; Stellen bleiben markiert', { skip }, async t => {
+  const filler = Array.from({ length: 40 }, (_, i) => `- Aufgabe Nummer ${i + 1} mit etwas Text`);
+  const desc = ['Wir arbeiten nach TVöD und bieten 30 Tage Urlaub.', 'Ihre Aufgaben', ...filler, 'Ihr Profil', '- Führerschein Klasse B',
+    'Wir bieten', '- 30 Tage Urlaub', 'Kontakt', 'Bewerbung bitte bis Ende Mai'].join('\n');
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-3', description: desc }] });
+  const card = '.fund[data-ref="S-3"]';
+  await s.page.click(`${card} button[data-desc]`);
+  // alle Punkte sind Knöpfe; jede Fundstelle ist dauerhaft markiert
+  assert.deepEqual(await s.page.locator(`${card} .desc-facts button[data-fact-go]`).allInnerTexts(), ['📄 arbeiten nach TVöD und bieten 30', '🏖 und bieten 30 Tage Urlaub', '🚗 Führerschein Klasse B']);
+  assert.deepEqual(await s.page.$$eval(`${card} .desc-hit`, h => h.map(x => [x.textContent, x.dataset.fact])),
+    [['Führerschein Klasse B', '2'], ['arbeiten nach TVöD und bieten 30 Tage Urlaub', '0 1']], 'überlappende Stellen zusammengefasst');
+  const bg = await s.page.$eval(`${card} .desc-hit`, e => getComputedStyle(e).backgroundColor);
+  assert.notEqual(bg, 'rgba(0, 0, 0, 0)', 'dauerhaft hinterlegt');
+  // Führerschein liegt weit unten: Antippen scrollt hin und lässt die Stelle aufleuchten
+  const hit = `${card} .desc-hit[data-fact~="2"]`;
+  assert.equal(await s.page.$eval(hit, e => e.getBoundingClientRect().top > innerHeight), true, 'vorher außerhalb des Bildschirms');
+  await s.page.click(`${card} button[data-fact-go="2"]`);
+  await s.page.waitForFunction(h => { const r = document.querySelector(h).getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; }, hit, { timeout: 3000 });
+  assert.equal(await s.page.$eval(hit, e => e.classList.contains('desc-hit--flash')), true);
+  assert.notEqual(await s.page.$eval(hit, e => getComputedStyle(e).backgroundColor), bg, 'kräftiger gefüllt');
+  await s.page.waitForFunction(h => !document.querySelector(h).classList.contains('desc-hit--flash'), hit, { timeout: 4000 });
+  assert.equal(await s.page.$eval(hit, e => getComputedStyle(e).backgroundColor), bg, 'danach wieder dezent markiert');
+  // Fundstelle in der eingeklappten Einleitung: wird aufgeklappt
+  assert.equal(await s.page.$eval(`${card} .desc-more`, d => d.open), false);
+  await s.page.click(`${card} button[data-fact-go="0"]`);
+  assert.equal(await s.page.$eval(`${card} .desc-more`, d => d.open), true);
+  await s.page.waitForFunction(h => { const r = document.querySelector(h).getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; }, `${card} .desc-hit[data-fact~="0"]`, { timeout: 3000 });
+});
+
+test('[simuliert] Knopf „Anzeigentext“ ist kaum größer als die Chips daneben', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-4', description: 'x' }] });
+  const h = await s.page.$eval('.fund[data-ref="S-4"] button[data-desc]', e => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)]);
+  const chip = await s.page.$eval('.fund[data-ref="S-4"] .chip', e => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)]);
+  assert.equal(h[1], chip[1], 'gleiche Schriftgröße wie die Chips');
+  assert.ok(h[0] <= 32 && h[0] >= 26, `Höhe ${h[0]} (Chip ${chip[0]}), noch gut antippbar`);
+});
+
 test('[simuliert] Aufklappbereiche in Karten erben nicht die große Kopfzeilen-Schrift der Funde-/Automatik-Karte', { skip }, async t => {
   const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-2', description: 'Ihre Aufgaben\n- Wartung\nKontakt\nTel. 1' }] });
   await s.page.click('.fund[data-ref="S-2"] button[data-desc]');
@@ -702,7 +739,7 @@ test('[simuliert] Anzeigentext-Knopf: deutlich als Knopf, feste Stelle unter den
   const btn = '.fund[data-ref="L-1"] button[data-desc]';
   // Knopf-Optik: Rahmen + farbige Fläche (nicht nur Schrift), wie die anderen Knöpfe; „▾“ zeigt das Aufklappen an
   const st = await s.page.evaluate(b => { const c = getComputedStyle(document.querySelector(b)); return { bw: c.borderTopWidth, bg: c.backgroundColor, fw: c.fontWeight, h: document.querySelector(b).getBoundingClientRect().height }; }, btn);
-  assert.equal(st.bw, '1px'); assert.notEqual(st.bg, 'rgba(0, 0, 0, 0)'); assert.equal(st.fw, '600'); assert.ok(st.h >= 30, 'Höhe ' + st.h);
+  assert.equal(st.bw, '1px'); assert.notEqual(st.bg, 'rgba(0, 0, 0, 0)'); assert.equal(st.fw, '600'); assert.ok(st.h >= 26, 'Höhe ' + st.h);   // bewusst nur wenig größer als die Chips (Wunsch 15.12.)
   assert.match(await s.page.innerText(btn), /Anzeigentext\s*▾/);
   // feste Stelle: immer erste Zeile nach den Chips, links bündig – bei Karten mit vielen und ohne Chips
   for (const r of ['L-1', 'L-2']) {

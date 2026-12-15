@@ -495,8 +495,8 @@
     .fund__title::after { content: ' ↗'; font-weight: 400; color: var(--text-muted); }
     /* Anzeigentext: eigener Knopf an fester Stelle unter den Chips; aufgeklappt bleibt er beim Lesen oben stehen (zum Zuklappen) */
     .desc-wrap { margin-top: 8px; }
-    .desc-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; cursor: pointer; font-family: inherit;
-      font-size: .8125rem; font-weight: 600; color: var(--accent-text); background: var(--accent-dim);
+    .desc-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; cursor: pointer; font-family: inherit;
+      font-size: .78rem; line-height: 1.35; font-weight: 600; color: var(--accent-text); background: var(--accent-dim);
       border: 1px solid var(--accent); border-radius: var(--radius-md); }
     .desc-btn[aria-expanded="true"] { position: sticky; top: 8px; z-index: 5; background: var(--bg-card);
       box-shadow: var(--shadow-md), inset 0 0 0 100vmax var(--accent-dim); }
@@ -520,6 +520,13 @@
     .desc-facts__list { display: flex; flex-wrap: wrap; gap: 6px; }
     .desc-fact { font-size: .78rem; line-height: 1.35; padding: 3px 9px; border-radius: 999px; background: var(--bg-input);
       border: 1px solid var(--border); color: var(--text-primary); max-width: 100%; overflow-wrap: anywhere; }
+    .desc-fact--go { cursor: pointer; font-family: inherit; text-align: left; text-decoration: underline dotted color-mix(in srgb, var(--accent-text) 60%, transparent);
+      text-underline-offset: 3px; }
+    /* Fundstelle eines „Auf einen Blick“-Punkts: dauerhaft dezent markiert, nach Antippen kurz kräftig gefüllt */
+    .desc-hit { background: color-mix(in srgb, var(--accent) 12%, transparent); border-bottom: 1px dotted var(--accent-text);
+      border-radius: 3px; scroll-margin: 80px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    .desc-hit--flash { animation: desc-flash 1.6s ease-out; }
+    @keyframes desc-flash { 0%, 35% { background: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text-primary); } }
     .desc-more { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 6px; }
     .desc-more summary { list-style: none; cursor: pointer; color: var(--accent-text); font-weight: 600; padding: 6px 8px; margin-left: -8px;
       border-radius: var(--radius-md); display: inline-block; }
@@ -1327,7 +1334,7 @@ function excludedMark(job) {
 // Ausschlusswörter farbig markieren (gleiche Regel wie beim Ausblenden). Verneinte („keine Zeitarbeit“) grau
 // durchgestrichen: Sie zählen nicht. Liefert entschärftes HTML.
 // Optional: Wunschwörter grün (gleiche Wortregel; verneinte werden nicht markiert).
-function markWords(text, words, wish = []) {
+function markWords(text, words, wish = [], spans = []) {
   const t = String(text ?? '');
   const hits = (words.length ? JobFilters.excludeMatches(t, words) : []).map(h => ({ ...h, cls: h.negated ? 'xw xw--neg' : 'xw' }));
   if (wish.length) for (const h of JobFilters.excludeMatches(t, wish)) {
@@ -1335,13 +1342,23 @@ function markWords(text, words, wish = []) {
   }
   hits.sort((a, b) => a.start - b.start);
   const title = { 'xw': 'Ausschlusswort', 'xw xw--neg': 'verneint – zählt nicht', 'ww': 'Wunschwort' };
+  const part = (a, b) => {   // Bereich a..b mit Markierungen; Treffer an Bereichsgrenzen werden geteilt
+    let out = '', pos = a;
+    for (const h of hits) {
+      const s = Math.max(h.start, a), e = Math.min(h.end, b);
+      if (s >= e) continue;
+      out += escHtml(t.slice(pos, s)) + `<mark class="${h.cls}" title="${title[h.cls]}">${escHtml(t.slice(s, e))}</mark>`;
+      pos = e;
+    }
+    return out + escHtml(t.slice(pos, b));
+  };
+  // spans: Fundstellen der „Auf einen Blick“-Punkte (dauerhaft markiert, Sprungziel)
   let out = '', pos = 0;
-  for (const h of hits) {
-    out += escHtml(t.slice(pos, h.start));
-    out += `<mark class="${h.cls}" title="${title[h.cls]}">${escHtml(t.slice(h.start, h.end))}</mark>`;
-    pos = h.end;
+  for (const sp of [...spans].sort((a, b) => a.start - b.start)) {
+    out += part(pos, sp.start) + `<span class="desc-hit" data-fact="${escHtml(sp.ids.join(' '))}">${part(sp.start, sp.end)}</span>`;
+    pos = sp.end;
   }
-  return out + escHtml(t.slice(pos));
+  return out + part(pos, t.length);
 }
 const markIfExcluded = text => (state.showExcluded ? markWords(text, JobFilters.parseWords(state.excludeWords)) : escHtml(text));
 // BA-Texte stammen von Dritten: vor dem Einsetzen ins HTML immer entschärfen
@@ -2276,13 +2293,25 @@ function descWish(btn, ref) {
 // Alles über markWords → entschärft; nur <mark> und die festen Gliederungs-Tags kommen hinzu.
 const DESC_SEC = { aufgaben: '🔧 Aufgaben', profil: '🎓 Anforderungen', angebot: '🎁 Angebot' };
 function descHtml(text, words, wish) {
-  const m = t => markWords(t, words, wish);
+  // „Auf einen Blick“: jeder Punkt ist ein wörtlicher Ausschnitt; seine erste Fundstelle (in Anzeigereihenfolge) wird markiert
+  const facts = JobFilters.descFacts(text).map((f, i) => ({ ...f, i, q: f.text.replace(/ …$/, ''), placed: false }));
+  const m = t => {
+    const spans = [];
+    for (const f of facts) {
+      if (f.placed || !f.q) continue;
+      const start = t.indexOf(f.q);
+      if (start < 0) continue;
+      const end = start + f.q.length, hit = spans.find(sp => start < sp.end && sp.start < end);
+      if (hit) { hit.start = Math.min(hit.start, start); hit.end = Math.max(hit.end, end); hit.ids.push(f.i); }
+      else spans.push({ start, end, ids: [f.i] });
+      f.placed = true;
+    }
+    return markWords(t, words, wish, spans);
+  };
   const blocks = bs => bs.map(b => (b.type === 'list' ? `<ul>${b.items.map(i => `<li>${m(i)}</li>`).join('')}</ul>` : `<p>${m(b.text)}</p>`)).join('');
   const sec = x => `<section class="desc-sec desc-sec--${x.kind}"><h4>${DESC_SEC[x.kind] || '📌 ' + escHtml(x.title)}</h4>${blocks(x.blocks)}</section>`;
-  const facts = JobFilters.descFacts(text);
-  let out = facts.length ? `<div class="desc-facts"><p class="desc-facts__t">Auf einen Blick</p><div class="desc-facts__list">${
-    facts.map(f => `<span class="desc-fact" title="${escHtml(f.label)} – Ausschnitt aus dem Anzeigentext">${f.icon} ${m(f.text)}</span>`).join('')}</div></div>` : '';
   const r = JobFilters.structureDesc(text);
+  let out = '';
   const rank = k => ['text', 'aufgaben', 'profil', 'angebot', 'sonst'].indexOf(k);
   const front = r.sections.filter(x => rank(x.kind) >= 0).sort((a, b) => rank(a.kind) - rank(b.kind));
   const back = r.sections.filter(x => rank(x.kind) < 0);
@@ -2293,7 +2322,13 @@ function descHtml(text, words, wish) {
     out += `<details class="desc-more"><summary>${names} <span aria-hidden="true">▾</span></summary>${
       back.map(x => `<section class="desc-sec desc-sec--${x.kind}">${x.title ? `<h4>${escHtml(x.title)}</h4>` : ''}${blocks(x.blocks)}</section>`).join('')}</details>`;
   }
-  return out;
+  const chip = f => {
+    const inner = `${f.icon} ${markWords(f.text, words, wish)}`, tip = `${escHtml(f.label)} – Ausschnitt aus dem Anzeigentext`;
+    return f.placed
+      ? `<button type="button" class="desc-fact desc-fact--go" data-fact-go="${f.i}" title="${tip} · antippen springt zur Stelle">${inner}</button>`
+      : `<span class="desc-fact" title="${tip}">${inner}</span>`;
+  };
+  return (facts.length ? `<div class="desc-facts"><p class="desc-facts__t">Auf einen Blick</p><div class="desc-facts__list">${facts.map(chip).join('')}</div></div>` : '') + out;
 }
 function fillDesc(box, d, words = [], wish = []) {
   box.textContent = '';
@@ -2336,6 +2371,21 @@ document.addEventListener('click', e => {
   b.textContent = showOrig ? 'Aufbereitet anzeigen' : 'Originaltext anzeigen';
   b.setAttribute('aria-pressed', String(showOrig));
 });
+// „Auf einen Blick“-Punkt antippen: zur Fundstelle im aufbereiteten Text scrollen und sie kurz aufleuchten lassen
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-fact-go]');
+  if (!b) return;
+  const box = b.closest('.desc');
+  const hit = box && box.querySelector(`.desc-struct [data-fact~="${CSS.escape(b.dataset.factGo)}"]`);
+  if (!hit) return;
+  const more = hit.closest('details');
+  if (more) more.open = true;   // Stelle liegt im eingeklappten Bereich (z. B. Einleitung)
+  hit.classList.remove('desc-hit--flash');
+  void hit.offsetWidth;          // Animation bei erneutem Antippen neu starten
+  hit.classList.add('desc-hit--flash');
+  hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
+});
+document.addEventListener('animationend', e => { if (e.animationName === 'desc-flash') e.target.classList.remove('desc-hit--flash'); });
 // ↑ am Textende: zum Kopf (Titel) der eigenen Karte scrollen; der Knopf „Anzeigentext“ ist dann sichtbar zum Einklappen
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-desc-up]');

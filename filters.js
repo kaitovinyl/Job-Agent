@@ -209,7 +209,11 @@
   const APPLY_ANY = /bewerben sie sich|bewirb dich|freuen uns auf (ihre|deine|eure) bewerbung|senden sie (uns )?ihre|schick(e|t)? uns (deine|eure)|ihre aussagekräftige bewerbung|deine aussagekräftige bewerbung/i;
   const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/;
   // Zeilen ohne übrig gebliebene Markdown-Sternchen („Das erwartet dich:**“) und ohne leere Zeilen
-  const descLines = text => String(text || '').split(/\r?\n/).map(l => l.replace(/\*\*|__/g, '').trim()).filter(Boolean);
+  // Aufzählungszeichen allein in einer Zeile („*“, darunter der Punkt) gehört zur nächsten Zeile
+  const LONE_BULLET = /^[-–—•*·▪●◦■□✓✔✅►▶➤➔→+]$/;
+  const descLines = text => String(text || '').split(/\r?\n/).map(l => l.replace(/\*\*|__/g, '').replace(/^#{1,6}\s+/, '').trim()).filter(Boolean)
+    .reduce((out, l) => { const p = out[out.length - 1]; if (p !== undefined && LONE_BULLET.test(p) && !LONE_BULLET.test(l)) out[out.length - 1] = '- ' + l; else out.push(l); return out; }, [])
+    .filter(l => !LONE_BULLET.test(l));
   // Keine Überschriften: Stellentitel („… (m/w/d)“) und BA-Metadaten
   const NOT_HEADING = /\(\s*[mwdfi]\s*\/|\b[mwd]\/[mwd]\/[mwd]\b|tätigkeits-?id|tätigkeitskategorie|tätigkeitsinfo|kennziffer|referenznummer/i;
   function headingKind(line) {
@@ -231,7 +235,13 @@
     for (const line of lines) {
       const bullet = BULLET.test(line);
       const kind = bullet ? null : headingKind(line);
-      if (kind) { push(); cur = { kind, title: line.replace(/[:\s]+$/, ''), blocks: [] }; continue; }
+      if (kind) {
+        push();
+        // „Gehalt: 52.000 € …“ – Überschrift mit Inhalt in derselben Zeile: Zeile bleibt vollständig als Text erhalten
+        const kv = line.match(/^([^:]+):\s*\S/);
+        cur = { kind, title: (kv ? kv[1] : line).replace(/[:\s]+$/, '').trim(), blocks: kv ? [{ type: 'p', text: line }] : [], kv: !!kv };
+        continue;
+      }
       if (!bullet && cur.kind !== 'bewerbung' && (APPLY_LINE.test(line) || APPLY_ANY.test(line) || (EMAIL.test(line) && cur.kind !== 'intro'))) {
         push(); cur = { kind: 'bewerbung', title: '', blocks: [] };
       }
@@ -250,7 +260,7 @@
     for (const x of sections) {
       const back = x.kind === 'bewerbung' || (x.kind === 'firma' && x.title);
       const kind = back ? x.kind : 'text';
-      const blocks = (!back && x.title ? [{ type: 'p', text: x.title }] : []).concat(x.blocks);
+      const blocks = (!back && x.title && !x.kv ? [{ type: 'p', text: x.title }] : []).concat(x.blocks);
       const last = out[out.length - 1];
       if (last && last.kind === kind) last.blocks.push(...blocks); else out.push({ kind, title: back ? x.title : '', blocks });
     }

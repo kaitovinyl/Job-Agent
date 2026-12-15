@@ -74,3 +74,19 @@ test('[lokal] Auf einen Blick: Ausschnitte aus dem Text, Verneinung bleibt sicht
   for (const x of F.descFacts(AD + '\n' + 'Sehr lange Zeile mit 30 Tage Urlaub und dazu noch sehr vielen weiteren Wörtern die niemand braucht'))
     assert.ok(x.text.length <= 62, x.text);
 });
+
+test('[lokal] Überschrift mit Inhalt in derselben Zeile („Gehalt: 52.000 €“, „Ansprechpartner: Name“): Inhalt bleibt erhalten', () => {
+  const r = F.structureDesc('Intro\n## Deine Aufgaben\n- Wartung\nGEHALT: 52.000 – 62.200 EURO P.A. // 35H-WOCHE\nIhr Ansprechpartner: Frau Muster');
+  const all = r.sections.flatMap(s => s.blocks.flatMap(b => (b.type === 'list' ? b.items : [b.text])));
+  assert.ok(all.includes('GEHALT: 52.000 – 62.200 EURO P.A. // 35H-WOCHE'), 'Gehaltszeile');
+  assert.ok(all.includes('Ihr Ansprechpartner: Frau Muster'), 'Ansprechpartner');
+  assert.deepEqual(r.sections.map(s => [s.kind, s.title]), [['intro', ''], ['aufgaben', 'Deine Aufgaben'], ['angebot', 'GEHALT'], ['bewerbung', 'Ihr Ansprechpartner']], 'Markdown-# entfernt');
+  // ohne Hauptabschnitte: Titel nicht doppelt
+  const u = F.structureDesc('Text\nHinweis: bitte lesen');
+  assert.deepEqual(u.sections.flatMap(s => s.blocks.map(b => b.text)), ['Text', 'Hinweis: bitte lesen']);
+});
+
+test('[lokal] Aufzählungszeichen allein in einer Zeile („*“) wird mit der Folgezeile zu einem Listenpunkt', () => {
+  const r = F.structureDesc('Ihre Aufgaben\n*\nWartung\n*\nMontage\n*\n');
+  assert.deepEqual(r.sections[0].blocks, [{ type: 'list', items: ['Wartung', 'Montage'] }]);
+});

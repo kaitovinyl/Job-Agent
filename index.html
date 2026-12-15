@@ -545,6 +545,25 @@
     strong.kw { font-weight: 700; color: var(--text-primary); }
     mark.ww { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); border-radius: 3px; padding: 0 2px; }
     .desc__flags { font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
+    .desc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .desc-info { flex: none; width: 24px; height: 24px; margin: -2px -2px 0 0; padding: 0; border-radius: 50%; cursor: pointer; font-family: Georgia, serif;
+      font-style: italic; font-weight: 700; font-size: .8125rem; line-height: 1; color: var(--accent-text); background: transparent; border: 1px solid var(--accent); }
+    .desc-info::before { content: 'i'; }   /* als Symbol, nicht als Text (bleibt aus Kopieren/Vorlesen des Anzeigentexts heraus) */
+    .desc-legend { margin: auto; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 14px 16px 16px;
+      background: var(--bg-card); color: var(--text-secondary); border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+      box-shadow: var(--shadow-pop); font-size: .8125rem; line-height: 1.45; }
+    .desc-legend::backdrop { background: color-mix(in srgb, var(--bg-base) 70%, transparent); }
+    /* Browser ohne Pop-up-Unterstützung: per Klasse einblenden (feste Mitte) */
+    .desc-legend.is-open { position: fixed; inset: 0; z-index: 50; height: fit-content; }
+    .desc-legend:not(.is-open) { display: none; }
+    @supports selector(:popover-open) { .desc-legend:popover-open { display: block; } }
+    .desc-legend__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .desc-legend h3 { font-size: .9375rem; color: var(--text-primary); margin: 0; }
+    .desc-legend__x { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid var(--border);
+      color: var(--text-muted); cursor: pointer; font-family: inherit; }
+    .desc-legend ul { list-style: none; display: grid; gap: 10px; padding: 0; margin: 0; }
+    .desc-legend li { display: grid; grid-template-columns: 7.5rem 1fr; gap: 10px; align-items: baseline; }
+    .desc-legend__ex { justify-self: start; }
     .desc__flags--warn { color: var(--amber); }
     .desc__xw { color: var(--amber); margin-bottom: 6px; }
     .fund__foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-sm); margin-top: 6px; }
@@ -895,6 +914,20 @@
   </section>
 
   <footer class="footer">Stellenangebote: Bundesagentur für Arbeit</footer>
+  <!-- Erklärung der Markierungen im Anzeigentext (ein gemeinsames Pop-up für alle Karten) -->
+  <div class="desc-legend" id="desc-legend" popover role="dialog" aria-labelledby="desc-legend-t">
+    <div class="desc-legend__head"><h3 id="desc-legend-t">Markierungen im Anzeigentext</h3>
+      <button type="button" class="desc-legend__x" data-legend-close aria-label="Schließen">✕</button></div>
+    <ul>
+      <li><span class="desc-legend__ex"><mark class="xw">Leiharbeit</mark></span><span>Ausschlusswort deiner Suche</span></li>
+      <li><span class="desc-legend__ex"><mark class="xw xw--neg">Leiharbeit</mark></span><span>Ausschlusswort, aber verneint („keine Leiharbeit“) – zählt nicht</span></li>
+      <li><span class="desc-legend__ex"><mark class="ww">Hydraulik</mark></span><span>Wunschwort deiner automatischen Suche</span></li>
+      <li><span class="desc-legend__ex"><strong class="kw">30 Tage Urlaub</strong></span><span>Schlagwort zum schnellen Überfliegen (Schicht, Urlaub, Gehalt, Führerschein …)</span></li>
+      <li><span class="desc-legend__ex"><span class="desc-hit">nach TVöD</span></span><span>Fundstelle eines Punkts unter „Auf einen Blick“ – Punkt antippen springt hierher</span></li>
+      <li><span class="desc-legend__ex"><span class="desc-guess">vermutet</span></span><span>Abschnitt ohne Überschrift in der Anzeige – am Inhalt erkannt</span></li>
+      <li><span class="desc-legend__ex"><span class="desc-cut">Ihre Aufgaben:</span></span><span>Nur im Originaltext: steht in der aufbereiteten Ansicht nicht wörtlich (meist ersetzte Überschriften)</span></li>
+    </ul>
+  </div>
 </div>
 
 <!-- ====================================================
@@ -2386,7 +2419,12 @@ function fillDesc(box, d, words = [], wish = []) {
   const list = [d.temp && 'Zeitarbeit', d.agency && 'private Arbeitsvermittlung'].filter(Boolean);
   flags.className = 'desc__flags' + (list.length ? ' desc__flags--warn' : '');
   flags.textContent = list.length ? `Laut BA: ${list.join(' · ')}` : 'Laut BA: keine Zeitarbeit, keine private Vermittlung';
-  box.append(flags);
+  // Kopfzeile: amtliche Kennzeichen + ⓘ (erklärt alle Markierungen)
+  const head = document.createElement('div');
+  head.className = 'desc-head';
+  head.append(flags);
+  head.insertAdjacentHTML('beforeend', '<button type="button" class="desc-info" data-desc-info aria-label="Markierungen erklären" title="Markierungen erklären"></button>');
+  box.append(head);
   const text = cleanDesc(d.description);
   const hits = text && words.length ? JobFilters.excludeMatches(text, words) : [];
   if (hits.length) {   // Übersicht: welche Wörter wie oft, davon verneint – hilft Fehltreffer zu erkennen
@@ -2413,6 +2451,18 @@ function fillDesc(box, d, words = [], wish = []) {
   up.innerHTML = '<button type="button" data-desc-up aria-label="Zum Anfang dieser Stelle" title="Zum Anfang dieser Stelle">↑</button>';
   box.append(up);
 }
+// ⓘ im Anzeigentext: Pop-up mit allen Markierungen. Schließt bei Tippen daneben, ✕ oder Zurück/Esc.
+document.addEventListener('click', e => {
+  const pop = document.getElementById('desc-legend');
+  if (e.target.closest('button[data-desc-info]')) {
+    if (pop.showPopover) pop.showPopover(); else pop.classList.add('is-open');   // ältere Browser: einfache Einblendung
+    return;
+  }
+  if (e.target.closest('button[data-legend-close]') || (pop.classList.contains('is-open') && !e.target.closest('#desc-legend'))) {
+    if (pop.hidePopover && pop.matches(':popover-open')) pop.hidePopover();
+    pop.classList.remove('is-open');
+  }
+});
 // Umschalten aufbereitet ↔ Originaltext
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-desc-orig]');

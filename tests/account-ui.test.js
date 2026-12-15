@@ -535,6 +535,37 @@ test('[simuliert] Lesehilfe: Schlagwörter fett (aufbereitet und Original); Auss
   assert.deepEqual(await s.page.$$eval(`${card} .desc-orig strong.kw`, e => e.map(x => x.textContent)), ['30 Tage Urlaub', 'Urlaubsgeld', 'Keine Rufbereitschaft', 'Führerschein Klasse B']);
 });
 
+test('[simuliert] ⓘ im Anzeigentext öffnet ein Pop-up, das alle Markierungen erklärt; schließt per ✕, Tippen daneben und Esc', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-10', description: 'Ihre Aufgaben\n- Wartung' }, { ...FUNDE[0], refnr: 'S-11', description: 'Text' }] });
+  const pop = '#desc-legend';
+  assert.equal(await s.page.isVisible(pop), false);
+  await s.page.click('.fund[data-ref="S-10"] button[data-desc]');
+  const info = '.fund[data-ref="S-10"] .desc-head button[data-desc-info]';
+  assert.equal(await s.page.$eval(info, e => e.previousElementSibling.className.startsWith('desc__flags')), true, 'rechts neben „Laut BA“');
+  await s.page.click(info);
+  assert.equal(await s.page.isVisible(pop), true);
+  // jede Markierung mit echtem Beispiel (gleiche Klassen wie im Text)
+  assert.deepEqual(await s.page.$$eval(`${pop} .desc-legend__ex > *`, e => e.map(x => x.className)),
+    ['xw', 'xw xw--neg', 'ww', 'kw', 'desc-hit', 'desc-guess', 'desc-cut']);
+  const txt = await s.page.innerText(pop);
+  for (const w of [/Ausschlusswort/, /verneint/, /Wunschwort/, /Schlagwort/, /Auf einen Blick/, /ohne Überschrift/, /Originaltext/]) assert.match(txt, w);
+  // ganz im Bild (Handy 412 px)
+  const r = await s.page.$eval(pop, e => { const b = e.getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom, innerWidth, innerHeight]; });
+  assert.ok(r[0] >= 0 && r[1] <= r[4] && r[2] >= 0 && r[3] <= r[5], JSON.stringify(r));
+  await s.page.click(`${pop} button[data-legend-close]`);
+  assert.equal(await s.page.isVisible(pop), false, '✕');
+  await s.page.click(info);
+  await s.page.mouse.click(5, 5);
+  assert.equal(await s.page.isVisible(pop), false, 'daneben getippt');
+  await s.page.click(info);
+  await s.page.keyboard.press('Escape');
+  assert.equal(await s.page.isVisible(pop), false, 'Esc/Zurück');
+  // zweite Karte nutzt dasselbe Pop-up
+  await s.page.click('.fund[data-ref="S-11"] button[data-desc]');
+  await s.page.click('.fund[data-ref="S-11"] button[data-desc-info]');
+  assert.equal(await s.page.isVisible(pop), true);
+});
+
 test('[simuliert] Knopf „Anzeigentext“ ist kaum größer als die Chips daneben', { skip }, async t => {
   const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-4', description: 'x' }] });
   const h = await s.page.$eval('.fund[data-ref="S-4"] button[data-desc]', e => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)]);

@@ -90,3 +90,33 @@ test('[lokal] Aufzählungszeichen allein in einer Zeile („*“) wird mit der F
   const r = F.structureDesc('Ihre Aufgaben\n*\nWartung\n*\nMontage\n*\n');
   assert.deepEqual(r.sections[0].blocks, [{ type: 'list', items: ['Wartung', 'Montage'] }]);
 });
+
+test('[lokal] „•A•B•C“ in einer Zeile (Autohaus-Anzeigen) wird zur Liste; ohne Überschriften am Inhalt eingeordnet und als „vermutet“ gekennzeichnet', () => {
+  const ad = 'Für unseren Standort suchen wir eine/nKfz-Mechatroniker (m/w/d)\n'
+    + '    •Unterstützung der Kollegennbsp;•Professionelle Durchführung von Prüfungen am Fahrzeug•Professionelle Fehlerdiagnose\n   \n'
+    + '    •Ausbildung zum Kfz-Mechatroniker (m/w/d)•Fundiertes Wissen über Fahrzeugtechnik•Teamfähigkeit und Serviceorientierung\n'
+    + '•30 Urlaubstage pro Kalenderjahr•Urlaubsgeld und Weihnachtsgeld•Moderne Werkstätten amp; Verkaufsräume•Top motivierte Kollegen';
+  const r = F.structureDesc(ad);
+  assert.equal(r.structured, true); assert.equal(r.guessed, true);
+  assert.deepEqual(r.sections.map(s => [s.kind, !!s.guess, s.blocks.map(b => b.type === 'list' ? b.items.length : 'p').join()]),
+    [['intro', false, 'p'], ['aufgaben', true, '3'], ['profil', true, '3'], ['angebot', true, '4']]);
+  assert.equal(r.sections[1].blocks[0].items[0], 'Unterstützung der Kollegen', 'nbsp entfernt');
+  assert.equal(r.sections[3].blocks[0].items[2], 'Moderne Werkstätten & Verkaufsräume', 'amp; → &');
+  // „Erfahrung in Reparatur und Wartung“ ist eine Anforderung, keine Aufgabe; zwei Leerzeichen vor „•“ trennen Listen
+  const r2 = F.structureDesc('Sie bearbeiten Reparaturaufträge. •Abgeschlossene Ausbildung•Erfahrung in computergestützter Reparatur und Wartung•Lernbereitschaft  •Leistungsgerechte Vergütung•Moderner Arbeitsplatz•Top qualifizierte Kollegen');
+  assert.deepEqual(r2.sections.map(s => [s.kind, s.blocks.map(b => b.type === 'list' ? b.items.length : 'p').join()]), [['intro', 'p'], ['profil', '3'], ['angebot', '3']]);
+  // zu wenig Anhaltspunkte → keine Vermutung
+  assert.equal(F.structureDesc('Text\n•Montag bis Freitag•Nähe Bahnhof').structured, false);
+  // Anzeigen mit Überschriften werden nicht „vermutet“
+  assert.equal(F.structureDesc(AD).guessed, undefined);
+});
+
+test('[lokal] Als Überschrift ausgezeichnete Zeilen (### / **…**) gelten auch lang als Überschrift; Zwischenüberschriften bleiben im Abschnitt', () => {
+  const r = F.structureDesc('Intro\n### Unsere Benefits - Das bieten wir Ihnen \n- Urlaub\n**Geld & Finanzen**\n- Bonus\n### Ihre Aufgaben - Was Sie bei uns bewegen\n- Montage\n**www.firma.de/karriere**\nText');
+  assert.deepEqual(r.sections.map(s => [s.kind, s.title]), [['intro', ''], ['angebot', 'Unsere Benefits - Das bieten wir Ihnen'], ['aufgaben', 'Ihre Aufgaben - Was Sie bei uns bewegen']]);
+  assert.deepEqual(r.sections[1].blocks.map(b => b.type), ['list', 'sub', 'list']);
+  assert.deepEqual(r.sections[2].blocks.map(b => b.text || b.items.join()), ['Montage', 'www.firma.de/karriere', 'Text'], 'Web-Adresse ist keine Überschrift');
+  // ohne Auszeichnung bleibt ein langer Satz ein Satz
+  assert.equal(F.structureDesc('Intro\nUnsere Benefits sind wirklich toll und das bieten wir Ihnen\n- x').structured, false);
+  assert.equal(F.descKey('• Wartung'), 'Wartung'); assert.equal(F.descKey('3) Punkt'), 'Punkt');
+});

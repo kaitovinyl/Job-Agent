@@ -198,9 +198,9 @@
   // Zerlegt den (bereits von Markdown befreiten) Text in Abschnitte. Erkannt werden typische Überschriften
   // („Ihre Aufgaben“, „Dein Profil“, „Wir bieten“ …) und Aufzählungen. Unbekannter Aufbau → ein Abschnitt „text“.
   const DESC_KINDS = [   // Reihenfolge = Prüfreihenfolge (spezielle zuerst)
-    ['angebot',   /wir bieten|unser angebot|vorteil|benefits|we offer|darauf (kannst|können|dürfen)|freu(e|t|en)? (dich|sie|euch) auf|\bbieten\b|erwartet (dich|sie|euch) bei uns|bei uns erwartet|gute gründe|unsere leistungen|zusatzleistung|warum (wir|du|sie|uns)|deine perspektive|das bekommst du|wir schätzen|vergütung|gehalt|work-life|weiterentwicklung|entwicklungsmöglich/],
+    ['angebot',   /wir bieten|unser angebot|vorteil|benefits|we offer|darauf (kannst|können|dürfen)|freu(e|t|en)? (dich|sie|euch) auf|\bbieten\b|erwartet (dich|sie|euch) bei uns|bei uns erwartet|gute gründe|unsere leistungen|zusatzleistung|warum (wir|du|sie|uns)|(deine|ihre|unsere) perspektive|das bekommst du|wir schätzen|vergütung|gehalt|work-life|weiterentwicklung|entwicklungsmöglich/],
     ['aufgaben',  /aufgabe|tätigkeit|responsibilit|your role|tasks|was (dich|sie|euch) erwartet|(deine|ihre) rolle|stellenbeschreibung|(dein|ihr) job|was du (tust|machst)|das (machst|tust) du|deine mission/],
-    ['profil',    /profil|anforderung|requirement|qualifikation|qualification|mitbring|bring(st|en|t)? (du |sie |ihr )?mit|voraussetzung|erwarten wir|was wir (von (dir|ihnen) )?erwarten|wünschen wir uns|du bringst|sie bringen|kenntnisse|zeichnet (dich|sie) aus|wen wir suchen|was du (kannst|hast)|das solltest du|ist uns wichtig|überzeugst du|überzeugen sie/],
+    ['profil',    /profil|anforderung|requirement|qualifikation|qualification|mitbring|bring(st|en|t)? (du |sie |ihr )?mit|voraussetzung|erwarten wir|was wir (von (dir|ihnen) )?erwarten|wünschen wir uns|du bringst|sie bringen|kenntnisse|zeichnet (dich|sie) aus|wen wir suchen|was du (kannst|hast)|das solltest du|ist uns wichtig|(dein|ihr) können|überzeugst du|überzeugen sie/],
     ['bewerbung', /bewerb|kontakt|ansprechp|interesse|so geht|noch fragen|klingt gut|neugierig|haben wir (dich|sie|dein|ihr)/],
     ['firma',     /über uns|wer wir sind|unternehmen|über die|über das|beschreibung|wir sind|wir über uns|arbeitgeber|unser team|das sind wir/],
   ];
@@ -208,33 +208,110 @@
   const APPLY_LINE = /^(haben wir|interesse|wir freuen uns|freuen wir uns|bewirb|bewerben sie|sende|senden sie|schick|ihre bewerbung|deine bewerbung|jetzt bewerben|bei fragen|fragen\?|für fragen|ansprechpartner|ihr ansprechpartner|dein ansprechpartner)/i;
   const APPLY_ANY = /bewerben sie sich|bewirb dich|freuen uns auf (ihre|deine|eure) bewerbung|senden sie (uns )?ihre|schick(e|t)? uns (deine|eure)|ihre aussagekräftige bewerbung|deine aussagekräftige bewerbung/i;
   const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/;
-  // Zeilen ohne übrig gebliebene Markdown-Sternchen („Das erwartet dich:**“) und ohne leere Zeilen
-  // Aufzählungszeichen allein in einer Zeile („*“, darunter der Punkt) gehört zur nächsten Zeile
+  // Zeilen des Anzeigentexts als { text, head, gap }:
+  //  head = Zeile war als Überschrift ausgezeichnet (Markdown „### …“ oder ganz fett „**…**“) – starkes Signal
+  //  gap  = hier beginnt eine neue Aufzählung (nur bei „•A•B“-Zeilen: neue Zeile bzw. zwei Leerzeichen vor „•“)
+  // Aufbereitet wird: Markdown-Reste, „nbsp;“, Aufzählungszeichen allein in einer Zeile („*“, darunter der Punkt),
+  // und „•A•B•C“ in einer Zeile (so liefern manche Autohäuser ihre Listen) → einzelne Punkte.
   const LONE_BULLET = /^[-–—•*·▪●◦■□✓✔✅►▶➤➔→+]$/;
-  const descLines = text => String(text || '').split(/\r?\n/).map(l => l.replace(/\*\*|__/g, '').replace(/^#{1,6}\s+/, '').trim()).filter(Boolean)
-    .reduce((out, l) => { const p = out[out.length - 1]; if (p !== undefined && LONE_BULLET.test(p) && !LONE_BULLET.test(l)) out[out.length - 1] = '- ' + l; else out.push(l); return out; }, [])
-    .filter(l => !LONE_BULLET.test(l));
+  function descRows(text) {
+    const rows = [];
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const r0 = raw.replace(/&?nbsp;/g, ' ').replace(/&?amp;/g, '&');
+      const head = /^\s{0,3}#{1,6}\s+\S/.test(r0) || /^\s*\*\*[^*]+\*\*\s*:?\s*$/.test(r0);
+      const l = r0.replace(/\*\*|__/g, '').replace(/^\s{0,3}#{1,6}\s+/, '').trim();
+      if (!l) continue;
+      const prev = rows[rows.length - 1];
+      if (prev && LONE_BULLET.test(prev.text) && !LONE_BULLET.test(l)) { prev.text = '- ' + l; continue; }
+      const dots = (l.match(/•/g) || []).length;
+      if (!head && (dots >= 2 || /^•/.test(l))) {
+        const parts = l.split(/\s*•\s*/);
+        if (parts[0].trim()) rows.push({ text: parts[0].trim(), head: false, gap: false });
+        // zwei Leerzeichen vor „•“ trennen bei manchen Anzeigen zwei Listen („…Arbeitsweise  •Dynamisches …“)
+        const chunks = l.slice(parts[0].length).split(/\s{2,}(?=•)/);
+        chunks.forEach((c, ci) => c.split(/\s*•\s*/).filter(x => x.trim()).forEach((x, xi) =>
+          rows.push({ text: '• ' + x.trim(), head: false, gap: xi === 0 && (ci > 0 || dots >= 3) })));
+      } else rows.push({ text: l, head, gap: false });
+    }
+    return rows.filter(r => !LONE_BULLET.test(r.text));
+  }
+  const descLines = text => descRows(text).map(r => r.text);
   // Keine Überschriften: Stellentitel („… (m/w/d)“) und BA-Metadaten
   const NOT_HEADING = /\(\s*[mwdfi]\s*\/|\b[mwd]\/[mwd]\/[mwd]\b|tätigkeits-?id|tätigkeitskategorie|tätigkeitsinfo|kennziffer|referenznummer/i;
-  function headingKind(line) {
+  function headingKind(line, strong = false) {
     const l = line.toLowerCase().replace(/[:!?.]+$/, '').trim();
-    const words = l.split(/\s+/).length;
-    if (!l || line.length > 70 || words > 9 || NOT_HEADING.test(line)) return null;
+    const words = l.split(/\s+/).filter(w => /[\wäöüß]/.test(w)).length;   // „-“ zählt nicht als Wort
+    if (!l || NOT_HEADING.test(line) || line.length > (strong ? 90 : 70) || words > (strong ? 12 : 9)) return null;
     let kind = null;
     for (const [k, re] of DESC_KINDS) if (re.test(l)) { kind = k; break; }
     // Ganze Sätze sind keine Überschrift („Du verfügst über Deutschkenntnisse …“) – außer beim Bewerbungsteil
-    if (kind && kind !== 'bewerbung' && !line.includes(':') && (words > 6 || (/[.!]$/.test(line) && words > 3))) return null;
+    // oder wenn die Zeile ausdrücklich als Überschrift ausgezeichnet ist
+    if (kind && !strong && kind !== 'bewerbung' && !line.includes(':') && (words > 6 || (/[.!]$/.test(line) && words > 3))) return null;
     if (kind) return kind;
+    if (strong) return words <= 6 && !/\d|www\.|@|\b(gmbh|ag|kg|se|e\.v)\b/i.test(line) ? 'sonst' : null;
     return /:\s*$/.test(line) && line.length <= 50 && !/\d/.test(line) ? 'sonst' : null;
   }
+  // Aufzählungen ohne Überschrift: Punkt für Punkt am Inhalt einordnen (nur wenn die Anzeige gar keine
+  // Abschnittsüberschriften hat). Starke Wörter zählen dreifach. Ergebnis wird als „vermutet“ gekennzeichnet.
+  const GUESS = {
+    profil:   [/ausbildung|abschluss|abgeschlossen|studium|erfahrung|kenntnis|führerschein|fahrerlaubnis|wünschenswert|von vorteil|idealerweise|qualifikation|einsatzfähig/,
+               /wissen|teamf|zuverlässig|arbeitsweise|engagement|bereitschaft|deutsch|englisch|sprach|motivat|belastbar|flexib|sorgfält|gewissenhaft|selbstständiges arbeiten|freude an|spaß an|verständnis|kommunikationsstärk|orientierung|lernbereit/],
+    angebot:  [/urlaub|vergütung|gehalt|bezahlung|entlohnung|zuschuss|altersvorsorge|benefit|rabatt|prämie|tarif|dienstrad|jobrad|leasing/,
+               /weiterbildung|fortbildung|schulung|betriebliche|unbefristet|bonus|kantine|parkpl|arbeitsplatz|arbeitszeit|gleitzeit|work-life|familiär|betriebsklima|kolleg|unternehmen|portfolio|karriere|entwicklungsmöglich|perspektive|einarbeitung|ausstattung|fitness|gesundheit|ticket|team/],
+    aufgaben: [/durchführung|reparatur|wartung|instandsetzung|instandhaltung|montage|diagnose|fehlersuche|inspektion/,
+               /ausführ|prüfung|prüfen|dokumentation|fehler|betreuung|bearbeit|unterstützung|einbau|austausch|umrüst|nachrüst|beurteilung|bedienung|kontrolle|pflege|erstellung|planung|koordination|beratung|annahme|übernahme|zuständig|verantwortlich für/],
+  };
+  function guessItem(text) {
+    const t = text.toLowerCase();
+    if (GUESS.profil[0].test(t)) return 'profil';   // Ausbildung, Erfahrung, Kenntnisse … sind fast immer Anforderungen
+    const sc = Object.entries(GUESS).map(([k, [strong, weak]]) => [k, (t.match(new RegExp(strong.source, 'g')) || []).length * 3 + (t.match(new RegExp(weak.source, 'g')) || []).length]);
+    sc.sort((a, b) => b[1] - a[1]);
+    return sc[0][1] > 0 && sc[0][1] > sc[1][1] ? sc[0][0] : null;
+  }
+  function guessSections(sections) {
+    const out = [];
+    let guessed = 0, total = 0;
+    for (const x of sections) {
+      if (x.kind !== 'intro' && x.kind !== 'sonst') { out.push(x); continue; }
+      let cur = { ...x, blocks: [] };
+      for (const b of x.blocks) {
+        if (b.type !== 'list' || b.items.length < 2) { cur.blocks.push(b); continue; }
+        // Punkte einordnen; Unklare übernehmen die Einordnung davor (am Anfang: danach)
+        const ks = b.items.map(guessItem);
+        total += ks.length; guessed += ks.filter(Boolean).length;
+        for (let i = 0; i < ks.length; i++) if (!ks[i]) ks[i] = ks[i - 1] || ks.slice(i + 1).find(Boolean) || null;
+        // Einzelne Ausreißer („Top motivierte Kollegen“ zwischen den Vorteilen) gehören zum Block davor
+        for (let i = 1; i < ks.length; i++) if (ks[i] !== ks[i - 1] && ks[i + 1] !== ks[i]) ks[i] = ks[i - 1];
+        let i = 0;
+        while (i < ks.length) {
+          let j = i; while (j < ks.length && ks[j] === ks[i]) j++;
+          const items = b.items.slice(i, j);
+          if (ks[i] && ks[i] !== cur.kind) {
+            if (cur.blocks.length) out.push(cur);
+            cur = { kind: ks[i], title: '', blocks: [{ type: 'list', items }], guess: true };
+          } else {
+            const last = cur.blocks[cur.blocks.length - 1];
+            if (last && last.type === 'list' && i > 0) last.items.push(...items); else cur.blocks.push({ type: 'list', items });
+          }
+          i = j;
+        }
+      }
+      if (cur.blocks.length) out.push(cur);
+    }
+    const found = new Set(out.filter(x => x.guess).map(x => x.kind));
+    // nur übernehmen, wenn klar genug: mind. 3 Punkte eingeordnet, mind. die Hälfte, und mind. 2 verschiedene Abschnitte
+    return guessed >= 3 && guessed * 2 >= total && found.size >= 2 ? out : null;
+  }
   function structureDesc(text) {
-    const lines = descLines(text);
+    const rows = descRows(text);
     const sections = [];
     let cur = { kind: 'intro', title: '', blocks: [] };
     const push = () => { if (cur.blocks.length) sections.push(cur); };
-    for (const line of lines) {
+    for (const { text: line, head, gap } of rows) {
       const bullet = BULLET.test(line);
-      const kind = bullet ? null : headingKind(line);
+      const kind = bullet ? null : headingKind(line, head);
+      // ausgezeichnete Zwischenüberschrift ohne eigenes Thema („Geld & Finanzen“ unter „Benefits“) bleibt im Abschnitt
+      if (kind === 'sonst' && head && cur.kind !== 'intro' && !headingKind(line)) { cur.blocks.push({ type: 'sub', text: line.replace(/[:\s]+$/, '') }); continue; }
       if (kind) {
         push();
         // „Gehalt: 52.000 € …“ – Überschrift mit Inhalt in derselben Zeile: Zeile bleibt vollständig als Text erhalten
@@ -248,12 +325,14 @@
       if (bullet) {
         const item = line.replace(BULLET, '').trim();
         const last = cur.blocks[cur.blocks.length - 1];
-        if (last && last.type === 'list') last.items.push(item); else cur.blocks.push({ type: 'list', items: [item] });
+        if (last && last.type === 'list' && !gap) last.items.push(item); else cur.blocks.push({ type: 'list', items: [item] });
       } else cur.blocks.push({ type: 'p', text: line });
     }
     push();
     const main = sections.some(x => /^(aufgaben|profil|angebot)$/.test(x.kind));
     if (main) return { structured: true, sections };
+    const guessed = guessSections(sections);
+    if (guessed) return { structured: true, guessed: true, sections: guessed };
     // Ohne erkennbare Hauptabschnitte: Text bleibt vorn (er kann die Aufgaben enthalten), nur Bewerbung/Unternehmen
     // mit eigener Überschrift kommen nach hinten.
     const out = [];
@@ -313,7 +392,7 @@
     return out;
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts };
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts, descRows, descKey: t => String(t || '').replace(BULLET, '').trim() };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -527,6 +527,12 @@
       border-radius: 3px; scroll-margin: 80px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
     .desc-hit--flash { animation: desc-flash 1.6s ease-out; }
     @keyframes desc-flash { 0%, 35% { background: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text-primary); } }
+    .desc-sub { font-weight: 600; color: var(--text-primary); margin-top: 8px !important; }
+    .desc-guess { font-size: .6875rem; font-weight: 600; color: var(--text-muted); border: 1px solid var(--border); border-radius: 999px;
+      padding: 0 6px; vertical-align: 2px; margin-left: 4px; }
+    .desc-cut { background: color-mix(in srgb, var(--violet) 24%, transparent); color: var(--text-primary); border-radius: 3px;
+      outline: 1px dashed color-mix(in srgb, var(--violet) 70%, transparent); outline-offset: -1px; }
+    .desc-cut-note { white-space: normal; font-size: .75rem; color: var(--text-muted); margin: 0 0 6px; }
     .desc-more { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 6px; }
     .desc-more summary { list-style: none; cursor: pointer; color: var(--accent-text); font-weight: 600; padding: 6px 8px; margin-left: -8px;
       border-radius: var(--radius-md); display: inline-block; }
@@ -604,6 +610,15 @@
       .radius-btn, .radio-option label { font-size: .75rem; padding: 7px 2px; }
     }
     @media (min-width: 521px) { .app { padding-top: var(--space-lg); } }
+    /* PC: breitere Spalte, Anzeigentext etwas größer; Maus-Hover gibt Rückmeldung (nur echte Maus, nicht am Handy) */
+    @media (min-width: 900px) {
+      .app { max-width: 720px; }
+      .desc { font-size: .875rem; line-height: 1.55; }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      button:not(:disabled):hover:not(:active), summary:hover:not(:active) {
+        box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--text-primary) 7%, transparent); }
+    }
   </style>
 </head>
 <body>
@@ -1352,10 +1367,13 @@ function markWords(text, words, wish = [], spans = []) {
     }
     return out + escHtml(t.slice(pos, b));
   };
-  // spans: Fundstellen der „Auf einen Blick“-Punkte (dauerhaft markiert, Sprungziel)
+  // spans: Fundstellen der „Auf einen Blick“-Punkte (dauerhaft markiert, Sprungziel) bzw. im Originaltext
+  // die Stellen, die die aufbereitete Ansicht nicht wörtlich zeigt (cut)
   let out = '', pos = 0;
   for (const sp of [...spans].sort((a, b) => a.start - b.start)) {
-    out += part(pos, sp.start) + `<span class="desc-hit" data-fact="${escHtml(sp.ids.join(' '))}">${part(sp.start, sp.end)}</span>`;
+    const open = sp.cut ? '<span class="desc-cut" title="Steht in der aufbereiteten Ansicht nicht wörtlich">'
+      : `<span class="desc-hit" data-fact="${escHtml(sp.ids.join(' '))}">`;
+    out += part(pos, sp.start) + open + part(sp.start, sp.end) + '</span>';
     pos = sp.end;
   }
   return out + part(pos, t.length);
@@ -2272,7 +2290,8 @@ function descButton(ref) {
   return `<div class="desc-wrap"><button class="desc-btn" type="button" data-desc="${esc(ref)}" aria-expanded="false">📄 Anzeigentext <span class="desc-btn__chev" aria-hidden="true">▾</span></button></div>`;
 }
 // Die BA liefert Markdown-Zeichen mit („## Überschrift“, „Elektriker\\*in“, „**fett**“) – für die Anzeige entfernen
-const cleanDesc = t => String(t || '').replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1')
+// keepMarks: Überschriften-Auszeichnung („### …“, „**…**“) behalten – die Gliederung erkennt daran Überschriften
+const cleanDesc = (t, keepMarks = false) => (keepMarks ? String(t || '') : String(t || '').replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1'))
   .replace(/\\([\\`*_{}\[\]()#+\-.!|])/g, '$1').replace(/\n{3,}/g, '\n\n').trim();
 // Welche Ausschlusswörter im Anzeigentext markieren? Trefferkarte: die der manuellen Suche.
 // Fund: die der automatischen Suche(n), die ihn gefunden haben, plus die der manuellen Suche.
@@ -2292,7 +2311,7 @@ function descWish(btn, ref) {
 // Aufbereitete Fassung: „Auf einen Blick“, dann Aufgaben / Anforderungen / Angebot, Rest eingeklappt.
 // Alles über markWords → entschärft; nur <mark> und die festen Gliederungs-Tags kommen hinzu.
 const DESC_SEC = { aufgaben: '🔧 Aufgaben', profil: '🎓 Anforderungen', angebot: '🎁 Angebot' };
-function descHtml(text, words, wish) {
+function descHtml(text, words, wish, shown = new Set()) {
   // „Auf einen Blick“: jeder Punkt ist ein wörtlicher Ausschnitt; seine erste Fundstelle (in Anzeigereihenfolge) wird markiert
   const facts = JobFilters.descFacts(text).map((f, i) => ({ ...f, i, q: f.text.replace(/ …$/, ''), placed: false }));
   const m = t => {
@@ -2306,10 +2325,14 @@ function descHtml(text, words, wish) {
       else spans.push({ start, end, ids: [f.i] });
       f.placed = true;
     }
+    shown.add(t);
     return markWords(t, words, wish, spans);
   };
-  const blocks = bs => bs.map(b => (b.type === 'list' ? `<ul>${b.items.map(i => `<li>${m(i)}</li>`).join('')}</ul>` : `<p>${m(b.text)}</p>`)).join('');
-  const sec = x => `<section class="desc-sec desc-sec--${x.kind}"><h4>${DESC_SEC[x.kind] || '📌 ' + escHtml(x.title)}</h4>${blocks(x.blocks)}</section>`;
+  const title = t => { shown.add(t); return escHtml(t); };
+  const blocks = bs => bs.map(b => (b.type === 'list' ? `<ul>${b.items.map(i => `<li>${m(i)}</li>`).join('')}</ul>`
+    : b.type === 'sub' ? `<p class="desc-sub">${m(b.text)}</p>` : `<p>${m(b.text)}</p>`)).join('');
+  const guess = '<span class="desc-guess" title="Die Anzeige hat hier keine Überschrift – am Inhalt der Punkte erkannt">vermutet</span>';
+  const sec = x => `<section class="desc-sec desc-sec--${x.kind}"><h4>${DESC_SEC[x.kind] || '📌 ' + title(x.title)}${x.guess ? ' ' + guess : ''}</h4>${blocks(x.blocks)}</section>`;
   const r = JobFilters.structureDesc(text);
   let out = '';
   const rank = k => ['text', 'aufgaben', 'profil', 'angebot', 'sonst'].indexOf(k);
@@ -2320,7 +2343,7 @@ function descHtml(text, words, wish) {
     const label = { intro: 'Einleitung', firma: 'Unternehmen', bewerbung: 'Bewerbung & Kontakt' };
     const names = [...new Set(back.map(x => label[x.kind]))].join(', ');
     out += `<details class="desc-more"><summary>${names} <span aria-hidden="true">▾</span></summary>${
-      back.map(x => `<section class="desc-sec desc-sec--${x.kind}">${x.title ? `<h4>${escHtml(x.title)}</h4>` : ''}${blocks(x.blocks)}</section>`).join('')}</details>`;
+      back.map(x => `<section class="desc-sec desc-sec--${x.kind}">${x.title ? `<h4>${title(x.title)}</h4>` : ''}${blocks(x.blocks)}</section>`).join('')}</details>`;
   }
   const chip = f => {
     const inner = `${f.icon} ${markWords(f.text, words, wish)}`, tip = `${escHtml(f.label)} – Ausschnitt aus dem Anzeigentext`;
@@ -2329,6 +2352,25 @@ function descHtml(text, words, wish) {
       : `<span class="desc-fact" title="${tip}">${inner}</span>`;
   };
   return (facts.length ? `<div class="desc-facts"><p class="desc-facts__t">Auf einen Blick</p><div class="desc-facts__list">${facts.map(chip).join('')}</div></div>` : '') + out;
+}
+// Originaltext Zeile für Zeile; was die aufbereitete Ansicht nicht wörtlich zeigt (meist Überschriften,
+// die dort durch 🔧/🎓/🎁 ersetzt sind), wird markiert – zum Nachprüfen, dass nichts verloren geht.
+function origHtml(text, words, wish, shown) {
+  let cut = 0;
+  const html = text.split('\n').map(line => {
+    const spans = [];
+    for (const r of JobFilters.descRows(line)) {
+      const t = JobFilters.descKey(r.text);
+      if (!t || shown.has(t) || shown.has(r.text)) continue;
+      const i = line.indexOf(t);
+      if (i < 0 || spans.some(sp => i < sp.end && sp.start < i + t.length)) continue;
+      spans.push({ start: i, end: i + t.length, cut: true }); cut++;
+    }
+    return markWords(line, words, wish, spans);
+  }).join('\n');
+  const note = cut ? '<p class="desc-cut-note"><span class="desc-cut">Markiert</span>: steht in der aufbereiteten Ansicht nicht wörtlich – meist Überschriften, die dort durch 🔧 / 🎓 / 🎁 ersetzt sind.</p>'
+    : '<p class="desc-cut-note">Die aufbereitete Ansicht zeigt den ganzen Text – nur umsortiert.</p>';
+  return note + html;
 }
 function fillDesc(box, d, words = [], wish = []) {
   box.textContent = '';
@@ -2351,8 +2393,10 @@ function fillDesc(box, d, words = [], wish = []) {
   const body = document.createElement('div');
   if (text) {
     // aufbereitet (Standard) und Originaltext; Umschalten per Knopf
-    body.innerHTML = `<div class="desc-struct">${descHtml(text, words, wish)}</div>`
-      + `<div class="desc-orig" hidden>${markWords(text, words, wish)}</div>`
+    const shown = new Set();
+    const struct = descHtml(cleanDesc(d.description, true), words, wish, shown);
+    body.innerHTML = `<div class="desc-struct">${struct}</div>`
+      + `<div class="desc-orig" hidden>${origHtml(text, words, wish, shown)}</div>`
       + '<button type="button" class="link-btn desc-toggle" data-desc-orig aria-pressed="false">Originaltext anzeigen</button>';
   } else body.textContent = 'Die BA liefert zu dieser Stelle keinen Anzeigentext.';
   box.append(body);
@@ -2367,9 +2411,12 @@ document.addEventListener('click', e => {
   if (!b) return;
   const orig = b.parentElement.querySelector('.desc-orig'), struct = b.parentElement.querySelector('.desc-struct');
   const showOrig = orig.hidden;
+  // Der Text darüber wird länger/kürzer – Knopf bleibt an derselben Stelle unter dem Finger (kein Springen)
+  const before = b.getBoundingClientRect().top;
   orig.hidden = !showOrig; struct.hidden = showOrig;
   b.textContent = showOrig ? 'Aufbereitet anzeigen' : 'Originaltext anzeigen';
   b.setAttribute('aria-pressed', String(showOrig));
+  window.scrollBy(0, b.getBoundingClientRect().top - before);
 });
 // „Auf einen Blick“-Punkt antippen: zur Fundstelle im aufbereiteten Text scrollen und sie kurz aufleuchten lassen
 document.addEventListener('click', e => {

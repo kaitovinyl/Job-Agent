@@ -434,7 +434,10 @@ test('[simuliert] Anzeigentext aufbereitet: Auf einen Blick, Aufgaben/Anforderun
   assert.equal(await s.page.innerText(tg), 'Originaltext anzeigen');
   await s.page.click(tg);
   assert.equal(await s.page.isVisible(`${card} .desc-struct`), false);
-  assert.match(await s.page.innerText(`${card} .desc-orig`), /^Muster GmbH sucht Verstärkung\.\nWir bieten\n- 30 Tage Urlaub/);
+  assert.match(await s.page.innerText(`${card} .desc-orig`), /Muster GmbH sucht Verstärkung\.\nWir bieten\n- 30 Tage Urlaub/);
+  // im Original markiert: was die aufbereitete Ansicht nicht wörtlich zeigt (hier die ersetzten Überschriften)
+  assert.deepEqual(await s.page.$$eval(`${card} .desc-orig > span.desc-cut`, e => e.map(x => x.textContent)), ['Wir bieten', 'Ihre Aufgaben:', 'Ihr Profil']);
+  assert.match(await s.page.innerText(`${card} .desc-orig .desc-cut-note`), /nicht wörtlich/);
   assert.equal(await s.page.innerText(tg), 'Aufbereitet anzeigen');
   await s.page.click(tg);
   assert.equal(await s.page.isVisible(`${card} .desc-struct`), true);
@@ -468,6 +471,46 @@ test('[simuliert] Auf einen Blick: Punkt antippen springt zur Textstelle (auch i
   await s.page.click(`${card} button[data-fact-go="0"]`);
   assert.equal(await s.page.$eval(`${card} .desc-more`, d => d.open), true);
   await s.page.waitForFunction(h => { const r = document.querySelector(h).getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; }, `${card} .desc-hit[data-fact~="0"]`, { timeout: 3000 });
+});
+
+test('[simuliert] Umschalten Original ↔ aufbereitet: Knopf bleibt unter dem Finger (Bildschirm springt nicht); ohne Auslassungen ein Hinweis', { skip }, async t => {
+  const long = ['Ihre Aufgaben', ...Array.from({ length: 30 }, (_, i) => `- Aufgabe ${i}`), 'Ihr Profil', ...Array.from({ length: 30 }, (_, i) => `- Profilpunkt ${i}`)].join('\n');
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-5', description: long }, { ...FUNDE[0], refnr: 'S-6', description: 'Nur ein Satz ohne alles.' }] });
+  await s.page.setViewportSize({ width: 412, height: 800 });
+  const card = '.fund[data-ref="S-5"]', tg = `${card} button[data-desc-orig]`;
+  await s.page.click(`${card} button[data-desc]`);
+  await s.page.$eval(tg, e => { e.scrollIntoView({ block: 'start' }); scrollBy(0, -150); });   // Knopf weit oben
+  for (const label of ['Aufbereitet anzeigen', 'Originaltext anzeigen']) {
+    const before = await s.page.$eval(tg, e => e.getBoundingClientRect().top);
+    await s.page.click(tg);
+    assert.equal(await s.page.innerText(tg), label);
+    const after = await s.page.$eval(tg, e => e.getBoundingClientRect().top);
+    assert.ok(Math.abs(after - before) <= 2, `Knopf sprang von ${before} nach ${after}`);
+  }
+  await s.page.click('.fund[data-ref="S-6"] button[data-desc]');
+  await s.page.click('.fund[data-ref="S-6"] button[data-desc-orig]');
+  assert.match(await s.page.innerText('.fund[data-ref="S-6"] .desc-cut-note'), /ganzen Text/);
+  assert.equal(await s.page.locator('.fund[data-ref="S-6"] .desc-orig span.desc-cut').count(), 0);
+});
+
+test('[simuliert] Gliederung ohne Überschriften (am Inhalt erkannt) ist als „vermutet“ gekennzeichnet', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-7', description: 'Wir suchen dich.\n•Durchführung von Wartungsarbeiten•Fehlerdiagnose am Fahrzeug•Reparatur von Bremsen\n•Abgeschlossene Ausbildung•Erfahrung als Mechatroniker\n•30 Urlaubstage•Betriebliche Altersvorsorge' }] });
+  await s.page.click('.fund[data-ref="S-7"] button[data-desc]');
+  assert.deepEqual(await s.page.locator('.fund[data-ref="S-7"] .desc-struct > section h4').allInnerTexts(), ['🔧 Aufgaben vermutet', '🎓 Anforderungen vermutet', '🎁 Angebot vermutet']);
+});
+
+test('[simuliert] PC (1440 px): breitere Spalte, Anzeigentext größer; Maus-Hover färbt Knöpfe leicht ein', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'S-8', description: 'Text' }] });
+  await s.page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await s.page.$eval('.app', e => Math.round(e.getBoundingClientRect().width)), 720);
+  await s.page.click('.fund[data-ref="S-8"] button[data-desc]');
+  assert.equal(await s.page.$eval('.fund[data-ref="S-8"] .desc', e => getComputedStyle(e).fontSize), '14px');
+  const btn = '.fund[data-ref="S-8"] button[data-desc-orig]';
+  const plain = await s.page.$eval(btn, e => getComputedStyle(e).boxShadow);
+  await s.page.hover(btn);
+  assert.notEqual(await s.page.$eval(btn, e => getComputedStyle(e).boxShadow), plain);
+  await s.page.setViewportSize({ width: 412, height: 800 });
+  assert.equal(await s.page.$eval('.app', e => Math.round(e.getBoundingClientRect().width)), 412, 'Handy unverändert');
 });
 
 test('[simuliert] Knopf „Anzeigentext“ ist kaum größer als die Chips daneben', { skip }, async t => {

@@ -1862,14 +1862,17 @@ function updateFilterSummary() {
   const l = filterLabels(currentSearchInput().filters);
   document.getElementById('filter-summary').innerHTML = l.map(x => `<span class="chip">${esc(x)}</span>`).join('');
 }
-// Auf-/Zuklappen ohne Springen: die angetippte Kopfzeile bleibt an ihrer Stelle auf dem Bildschirm.
-// Problem ohne das: Zuklappen macht die Seite kürzer als die Scrollposition → Browser springt nach oben;
-// Chrome am Handy springt beim Aufklappen teils wieder zurück. Lösung: unsichtbarer Platzhalter am Seitenende
-// (so groß wie nötig, schrumpft beim Hochscrollen von selbst) + Kopfzeile nach der Änderung zurückschieben.
+// Auf-/Zuklappen ohne hartes Springen:
+//  – Aufklappen: die angetippte Kopfzeile bleibt an ihrer Stelle (Chrome am Handy sprang sonst teils nach unten).
+//  – Zuklappen: wird die Seite kürzer als die Scrollposition, würde der Browser hart nach oben springen. Stattdessen
+//    hält ein Platzhalter am Seitenende kurz die Höhe, und die Seite gleitet weich ans neue Ende; der Platzhalter
+//    schrumpft dabei mit (trimSpacer) und ist danach weg – kein bleibender Leerraum.
 const pageSpacer = document.getElementById('page-spacer');
 function trimSpacer() {
   const h = pageSpacer.offsetHeight;
   if (!h) return;
+  // ganz oben braucht es keinen Platzhalter (sonst täuscht die Mindesthöhe der Seite Bedarf vor)
+  if (window.scrollY <= 0) { pageSpacer.style.height = '0px'; return; }
   const contentBottom = document.documentElement.scrollHeight - h;
   pageSpacer.style.height = Math.max(0, Math.ceil(window.scrollY + window.innerHeight - contentBottom)) + 'px';
 }
@@ -1882,6 +1885,11 @@ function keepPlace(anchor) {
     const diff = anchor.getBoundingClientRect().top - before;
     if (Math.abs(diff) >= 1) window.scrollBy(0, diff);
     trimSpacer();
+    const extra = pageSpacer.offsetHeight;
+    if (extra > 0) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: Math.max(0, window.scrollY - extra), behavior: reduce ? 'auto' : 'smooth' });
+    }
   };
 }
 function toggleFilterKeepPlace(open) {

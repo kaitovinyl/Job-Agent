@@ -1214,11 +1214,26 @@ test('[simuliert] Funde/Automatische Suchen: Kopfzeile wie „Filter“ – glei
   }
 });
 
-test('[simuliert] Auf-/Zuklappen ohne Springen: Kopfzeile bleibt an ihrer Stelle, auch wenn darunter nichts mehr kommt; Leerraum verschwindet beim Hochscrollen', { skip }, async t => {
+test('[simuliert] Auf-/Zuklappen ohne Springen: Zuklappen gleitet weich (kein harter Sprung), danach kein Leerraum; Aufklappen hält die Kopfzeile', { skip }, async t => {
   const s = await session(t, { searches: [sample()], funde: Array.from({ length: 6 }, (_, k) => ({ ...FUNDE[0], refnr: 'P-' + k })) });
   await s.page.setViewportSize({ width: 390, height: 760 });
   const top = sel => s.page.$eval(sel, e => Math.round(e.getBoundingClientRect().top));
-  const info = () => s.page.evaluate(() => ({ y: Math.round(scrollY), max: document.documentElement.scrollHeight - innerHeight }));
+  const spacer = () => s.page.$eval('#page-spacer', e => e.offsetHeight);
+  const noBlank = () => s.page.evaluate(() => document.getElementById('page-spacer').offsetHeight === 0 && Math.round(scrollY) <= Math.max(0, document.documentElement.scrollHeight - innerHeight));
+  // Weg der Kopfzeile pro Bild aufzeichnen, dann klicken: weich = mehrere Zwischenschritte, kein einzelner großer Satz
+  const track = async (sel, click) => {
+    await s.page.evaluate(sel => { window.__trk = []; const el = document.querySelector(sel); const t0 = performance.now();
+      const f = () => { window.__trk.push(Math.round(el.getBoundingClientRect().top)); if (performance.now() - t0 < 1200) requestAnimationFrame(f); }; f(); }, sel);
+    await s.page.click(click); await s.page.waitForTimeout(1400);
+    return s.page.evaluate(() => window.__trk);
+  };
+  const smooth = (path, label) => {
+    const steps = path.slice(1).map((v, i) => Math.abs(v - path[i]));
+    const total = Math.abs(path.at(-1) - path[0]);
+    assert.ok(total > 100, `${label}: Szenario bewegt die Seite (${total} px)`);
+    assert.ok(Math.max(...steps) < total * 0.6, `${label}: harter Sprung (${Math.max(...steps)} von ${total} px)`);
+    assert.ok(new Set(path).size >= 4, `${label}: zu wenige Zwischenschritte`);
+  };
   const fb = () => s.page.$eval('#filter-body', e => e.classList.contains('collapsed'));
   if (await fb()) await s.page.click('#filter-header');
   await s.page.evaluate(() => { for (const id of ['funde-card', 'auto-card']) document.getElementById(id).open = false; });
@@ -1227,32 +1242,25 @@ test('[simuliert] Auf-/Zuklappen ohne Springen: Kopfzeile bleibt an ihrer Stelle
   await s.page.evaluate(() => scrollTo(0, document.getElementById('filter-header').getBoundingClientRect().top + scrollY - 10));
   await s.page.waitForTimeout(150);
   assert.equal(await top('#filter-header'), 10);
-  await s.page.click('#filter-header'); await s.page.waitForTimeout(300);
+  smooth(await track('#filter-header', '#filter-header'), 'Filter zu');
   assert.equal(await fb(), true);
-  assert.equal(await top('#filter-header'), 10, 'Zuklappen: kein Sprung');
-  await s.page.click('#filter-header'); await s.page.waitForTimeout(300);
+  assert.ok(await noBlank(), 'Filter zu: kein Leerraum');
+  const after = await top('#filter-header');
+  await s.page.click('#filter-header'); await s.page.waitForTimeout(400);
   assert.equal(await fb(), false);
-  assert.equal(await top('#filter-header'), 10, 'Aufklappen: kein Sprung');
-  // Zuklappen, dann ganz nach oben scrollen → Platzhalter weg, Seite nicht künstlich lang
-  await s.page.click('#filter-header'); await s.page.waitForTimeout(300);
-  await s.page.mouse.wheel(0, -5000); await s.page.waitForTimeout(400);
-  assert.equal((await info()).y, 0);
-  assert.equal(await s.page.$eval('#page-spacer', e => e.offsetHeight), 0, 'Leerraum beim Hochscrollen abgebaut');
-  // Funde (<details>): gleiches Verhalten (hoher Bildschirm, damit unter Funde zu wenig Seite bleibt)
+  assert.equal(await top('#filter-header'), after, 'Aufklappen: Kopfzeile bleibt stehen');
+  assert.equal(await spacer(), 0);
+  // Funde (<details>): gleiches Verhalten (Filter zu, hoher Bildschirm → unter Funde bleibt zu wenig Seite)
+  await s.page.evaluate(() => setFilterOpen(false));
   await s.page.setViewportSize({ width: 390, height: 1100 });
   await s.page.evaluate(() => document.getElementById('funde-card').open = true); await s.page.waitForTimeout(300);
   await s.page.evaluate(() => scrollTo(0, document.querySelector('#funde-card > summary').getBoundingClientRect().top + scrollY - 10));
   await s.page.waitForTimeout(150);
-  const before = await top('#funde-card > summary');
-  assert.equal(before, 10, 'Funde-Kopfzeile oben am Rand');
-  // Szenario muss das Problem wirklich auslösen: ohne Funde-Inhalt wäre die Seite kürzer als die Scrollposition
-  const short = await s.page.evaluate(() => { const c = document.getElementById('funde-card');
-    return document.documentElement.scrollHeight - document.getElementById('page-spacer').offsetHeight - c.offsetHeight
-      + c.querySelector('summary').offsetHeight < scrollY + innerHeight; });
-  assert.ok(short, 'Testszenario: Zuklappen würde ohne Schutz springen');
-  await s.page.click('#funde-card > summary'); await s.page.waitForTimeout(300);
+  assert.equal(await top('#funde-card > summary'), 10, 'Funde-Kopfzeile oben am Rand');
+  smooth(await track('#funde-card > summary', '#funde-card > summary'), 'Funde zu');
   assert.equal(await s.page.$eval('#funde-card', e => e.open), false);
-  assert.equal(await top('#funde-card > summary'), before, 'Funde zuklappen: kein Sprung');
-  await s.page.click('#funde-card > summary'); await s.page.waitForTimeout(300);
-  assert.equal(await top('#funde-card > summary'), before, 'Funde aufklappen: kein Sprung');
+  assert.ok(await noBlank(), 'Funde zu: kein Leerraum');
+  const fAfter = await top('#funde-card > summary');
+  await s.page.click('#funde-card > summary'); await s.page.waitForTimeout(400);
+  assert.equal(await top('#funde-card > summary'), fAfter, 'Funde aufklappen: Kopfzeile bleibt stehen');
 });

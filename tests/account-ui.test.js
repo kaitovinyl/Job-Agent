@@ -1186,3 +1186,30 @@ test('[simuliert] Bearbeiten einer automatischen Suche klappt den Filterbereich 
   await s.page.click('#filter-header');
   assert.deepEqual(await s.page.locator('#filter-summary .chip').allInnerTexts(), ['unbefristet', 'Vollzeit', 'ohne Zeitarbeit', 'ohne Ausbildung']);
 });
+
+test('[simuliert] Funde/Automatische Suchen: Kopfzeile wie „Filter“ – gleicher Pfeil, zu = unten, keine Tönung beim Halten/Hover', { skip }, async t => {
+  const s = await session(t, { searches: [sample()], funde: [{ ...FUNDE[0], refnr: 'P-1' }] });
+  await s.page.evaluate(() => { document.getElementById('funde-card').open = false; document.getElementById('auto-card').open = false; });
+  await s.page.waitForTimeout(350);   // Dreh-Animation des Pfeils abwarten
+  const filterChev = await s.page.$eval('#filter-chevron', e => e.innerHTML.trim());
+  const ang = sel => s.page.$eval(sel, e => { const m = new DOMMatrix(getComputedStyle(e).transform); return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); });
+  await s.page.evaluate(() => { const fb = document.getElementById('filter-body'); if (!fb.classList.contains('collapsed')) document.getElementById('filter-header').click(); });
+  await s.page.waitForTimeout(350);
+  const filterClosed = Math.abs(await ang('#filter-chevron'));
+  for (const id of ['funde-card', 'auto-card']) {
+    const sum = `#${id} > summary`, chev = `${sum} .auto-chev`;
+    assert.equal(await s.page.$eval(chev, e => e.tagName.toLowerCase()), 'svg');
+    assert.equal(await s.page.$eval(chev, e => e.innerHTML.trim()), filterChev, `${id}: gleicher Pfeil wie Filter`);
+    const box = await s.page.$eval(chev, e => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    assert.deepEqual(box, [16, 16]);
+    assert.equal(Math.abs(await ang(chev)), filterClosed, `${id}: zu → Pfeil wie bei zugeklapptem Filter`);
+    assert.doesNotMatch(await s.page.innerText(sum), /▾/);
+    const r = await pressDiff(s.page, sum);
+    assert.doesNotMatch(r.during, /inset/, `${id}: Tönung beim Halten (${r.during})`);
+    await s.page.hover(sum);
+    assert.equal(await s.page.$eval(sum, e => getComputedStyle(e).boxShadow), 'none', `${id}: Hover-Tönung`);
+    await s.page.click(sum); await s.page.waitForTimeout(350);
+    assert.equal(await s.page.$eval(`#${id}`, e => e.open), true);
+    assert.equal(await ang(chev), 0, `${id}: offen → Pfeil nach oben`);
+  }
+});

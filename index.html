@@ -473,7 +473,8 @@
     .funde-card > summary, .auto-card > summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer;
       font-family: var(--font-title); font-size: 1.0625rem; font-weight: 700; list-style: none; }
     .funde-card > summary::-webkit-details-marker, .auto-card > summary::-webkit-details-marker { display: none; }
-    .funde-card[open] .auto-chev { transform: rotate(180deg); }
+    /* Kopfzeilen wie „Filter“: gleicher Pfeil (zu = nach unten), keine Tönung beim Antippen/Halten oder Maus-Hover */
+    #funde-card > summary, #auto-card > summary { box-shadow: none; user-select: none; }   /* ID: schlägt auch die Hover-Regel unten */
     .funde-tabs { display: flex; gap: 4px; margin-top: var(--space-md); border-bottom: 1px solid var(--border); }
     .funde-tabs button { flex: 1 1 0; min-width: 0; background: none; border: none; border-bottom: 2px solid transparent;
       color: var(--text-secondary); font: inherit; font-size: .8125rem; font-weight: 600; padding: 8px 2px; cursor: pointer; overflow-wrap: anywhere; }
@@ -583,8 +584,8 @@
       border-radius: 999px; box-shadow: var(--shadow-pop); font-size: .8125rem; color: var(--text-primary); }
     .undo-bar .link-btn { font-weight: 700; white-space: nowrap; }
     .funde-empty { font-size: .8125rem; color: var(--text-muted); padding: var(--space-lg) var(--box-pad); text-align: center; }
-    .auto-chev { color: var(--text-muted); transition: transform .2s; }
-    .auto-card[open] .auto-chev { transform: rotate(180deg); }
+    .auto-chev { color: var(--text-muted); transition: transform .2s; width: 16px; height: 16px; flex: none; transform: rotate(180deg); }
+    .funde-card[open] > summary .auto-chev, .auto-card[open] > summary .auto-chev { transform: none; }
     .auto-info { display: grid; gap: 6px; margin: var(--space-sm) 0 var(--space-md); padding: 10px 12px; border-radius: var(--radius-md);
       background: var(--bg-surface); border: 1px solid var(--border); font-size: .8125rem; color: var(--text-secondary); }
     .auto-info__row { display: grid; grid-template-columns: 1.4em 1fr; gap: 6px; align-items: start; }
@@ -678,7 +679,7 @@
 
   <!-- ========== FUNDE (vom Benachrichtigungsdienst) ========== -->
   <details class="search-card funde-card" id="funde-card" hidden>
-    <summary><span>Funde (<span id="funde-new">0</span> neu)</span><span class="auto-chev" aria-hidden="true">▾</span></summary>
+    <summary><span>Funde (<span id="funde-new">0</span> neu)</span><svg class="auto-chev" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></summary>
     <div class="funde-tabs" role="tablist" id="funde-tabs">
       <button type="button" role="tab" data-tab="neu">Neu <span class="cnt"></span></button>
       <button type="button" role="tab" data-tab="vielleicht">Vielleicht <span class="cnt"></span></button>
@@ -696,7 +697,7 @@
 
   <!-- ========== AUTOMATISCHE SUCHEN (oben, einklappbar) ========== -->
   <details class="search-card auto-card" id="auto-card" hidden>
-    <summary><span>Automatische Suchen (<span id="auto-count">0/3</span>)</span><span class="auto-chev" aria-hidden="true">▾</span></summary>
+    <summary><span>Automatische Suchen (<span id="auto-count">0/3</span>)</span><svg class="auto-chev" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></summary>
     <div class="auto-info" id="auto-sub"></div>
     <div id="auto-list"></div>
     <div class="row-btns run-btns">

@@ -393,7 +393,7 @@
   }
 
   // ---------- Lesehilfe: Schlagwörter im Anzeigentext (nur Darstellung) ----------
-  // Fett hervorgehoben werden Stellen, an denen man beim Überfliegen hängen bleiben soll: Schicht, Bereitschaft,
+  // Fett hervorgehoben werden Stellen, an denen man beim Überfliegen hängen bleiben soll: Schicht, Arbeitstage, Bereitschaft,
   // Führerschein, Urlaub, Gehalt/Lohn, Tarif, Arbeitszeit, Befristung, Reisen, Zeitarbeit, Sprachkenntnisse.
   // Ein vorangestelltes „kein/keine/ohne“ wird mit hervorgehoben („keine Schichtarbeit“).
   const LT = 'A-Za-zÄÖÜäöüß';
@@ -401,6 +401,8 @@
   const MONEY = '\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?';
   const KEYWORDS = [
     [`[${LT}-]*(?:schicht|nachtarbeit|wochenendarbeit|wochenenddienst|feiertagsarbeit)[${LT}-]*`, NO_SHIFT],
+    // Arbeitstage: Samstag, Sonntag, Wochenende, Feiertage, „Montag bis Freitag“, Früh-/Spät-/Nachtdienst
+    [`${W0}sonn-\\s?und\\s?feiertag[${LT}]*|${W0}(?:samstag|sonntag|sonn-|wochenend|feiertag|nachtdienst|spätdienst|frühdienst|nachtarbeit)[${LT}-]*|${W0}montags? bis freitags?${WE}|${W0}mo\\.?\\s?(?:-|–|bis)\\s?(?:fr|sa)\\.?${WE}`],
     [`[${LT}-]*(?:rufbereitschaft|bereitschaftsdienst)[${LT}-]*`],
     [`${W0}(?:[${LT}-]*führerschein[${LT}]*(?:\\s*(?:der\\s*)?klassen?\\s*[A-Z]{1,2}1?E?(?![${LT}])(?:\\s*(?:\\/|,|und|oder)\\s*[A-Z]{1,2}1?E?(?![${LT}]))*)?|fahrerlaubnis[${LT}]*)`],
     [`${W0}\\d{2}\\s?(?:arbeits|urlaubs)?tage?\\s+(?:jahres)?urlaub[${LT}]*|${W0}\\d{2}\\s?urlaubstage|${W0}[${LT}-]*urlaub[${LT}]*`],

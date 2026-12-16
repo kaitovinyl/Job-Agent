@@ -428,8 +428,11 @@
     .exclude-hint b { color: var(--text-secondary); font-weight: 600; }
     .excluded-note { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
       font-size: .8125rem; color: var(--text-secondary); }
-    mark.xw { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--amber); border-radius: 3px; padding: 0 2px; }
-    mark.xw--neg { background: transparent; color: var(--text-muted); text-decoration: line-through; }
+    /* Ausschlusswort: zählt → durchgestrichen (die Stelle wird ausgeschlossen); verneint („keine Leiharbeit“) → zählt nicht,
+       farbig unterlegt zum Prüfen */
+    mark.xw { background: transparent; color: var(--amber); text-decoration: line-through; text-decoration-thickness: 2px; }
+    mark.xw--neg { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--text-primary); text-decoration: none;
+      border-radius: 3px; padding: 0 2px; }
     .job-card__excluded { font-size: .75rem; color: var(--amber); margin-top: 6px; }
 
     /* Tippen: kein rechteckiges Aufblinken (Android), stattdessen Aufhellen in der Form des Knopfs */
@@ -919,8 +922,8 @@
     <div class="desc-legend__head"><h3 id="desc-legend-t">Markierungen im Anzeigentext</h3>
       <button type="button" class="desc-legend__x" data-legend-close aria-label="Schließen">✕</button></div>
     <ul>
-      <li><span class="desc-legend__ex"><mark class="xw">Leiharbeit</mark></span><span>Ausschlusswort deiner Suche</span></li>
-      <li><span class="desc-legend__ex"><mark class="xw xw--neg">Leiharbeit</mark></span><span>Ausschlusswort, aber verneint („keine Leiharbeit“) – zählt nicht</span></li>
+      <li><span class="desc-legend__ex"><mark class="xw">Leiharbeit</mark></span><span>Ausschlusswort deiner Suche – zählt (durchgestrichen)</span></li>
+      <li><span class="desc-legend__ex"><mark class="xw xw--neg">Leiharbeit</mark></span><span>Ausschlusswort, aber verneint („keine Leiharbeit“) – zählt nicht (unterlegt)</span></li>
       <li><span class="desc-legend__ex"><mark class="ww">Hydraulik</mark></span><span>Wunschwort deiner automatischen Suche</span></li>
       <li><span class="desc-legend__ex"><strong class="kw">30 Tage Urlaub</strong></span><span>Schlagwort zum schnellen Überfliegen (Schicht, Urlaub, Gehalt, Führerschein …)</span></li>
       <li><span class="desc-legend__ex"><span class="desc-hit">nach TVöD</span></span><span>Fundstelle eines Punkts unter „Auf einen Blick“ – Punkt antippen springt hierher</span></li>
@@ -1382,8 +1385,8 @@ function excludedMark(job) {
   const hit = JobFilters.excludeHit(job, JobFilters.parseWords(state.excludeWords));
   return hit ? `<p class="job-card__excluded">🚫 Ausschlusswort: ${esc(hit)}</p>` : '';
 }
-// Ausschlusswörter farbig markieren (gleiche Regel wie beim Ausblenden). Verneinte („keine Zeitarbeit“) grau
-// durchgestrichen: Sie zählen nicht. Liefert entschärftes HTML.
+// Ausschlusswörter markieren (gleiche Regel wie beim Ausblenden): zählende durchgestrichen, verneinte („keine Zeitarbeit“)
+// farbig unterlegt – sie zählen nicht. Liefert entschärftes HTML.
 // Optional: Wunschwörter grün (gleiche Wortregel; verneinte werden nicht markiert).
 function markWords(text, words, wish = [], spans = [], kw = false) {
   const t = String(text ?? '');

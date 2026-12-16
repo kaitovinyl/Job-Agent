@@ -129,6 +129,8 @@ test('[lokal] Lesehilfe-Schlagwörter: Schicht, Urlaub, Gehalt, Führerschein �
     'Keine Schichtarbeit', 'Rufbereitschaft', 'Führerschein Klasse B und C1E', 'Deutschkenntnisse', 'Niveau B2', 'bundesweite', 'Montageeinsätze', 'keine Zeitarbeit', 'Stundenlohn', '20 €']);
   const g = 'Urlaubs- und Weihnachtsgeld, Schichtzuschläge';
   assert.deepEqual(F.descKeywords(g).map(r => g.slice(r.start, r.end)), ['Urlaubs', 'Weihnachtsgeld', 'Schichtzuschläge']);
+  const d = 'Montag bis Freitag, gelegentlich Samstagsarbeit, Sonn- und Feiertage frei, Mo.-Fr. 7-16 Uhr, Sonntag, Wochenende, Spätdienst';
+  assert.deepEqual(F.descKeywords(d).map(r => d.slice(r.start, r.end)), ['Montag bis Freitag', 'Samstagsarbeit', 'Sonn- und Feiertage', 'Mo.-Fr.', 'Sonntag', 'Wochenende', 'Spätdienst']);
   const no = 'Mit 150 Jahren Firmengeschichte und vielschichtigen Aufgaben – weltweit führend. Das lohnt sich! Inhalt der Stelle.';
   assert.deepEqual(F.descKeywords(no), [], 'Geschichte, vielschichtig, weltweit, lohnt, Inhalt');
   const r = F.descKeywords('30 Tage Urlaub');

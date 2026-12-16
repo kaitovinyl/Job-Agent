@@ -425,6 +425,9 @@ test('[simuliert] Anzeigentext aufbereitet: Auf einen Blick, Aufgaben/Anforderun
   // Wunschwort grün, Ausschlusswort orange, verneintes durchgestrichen
   assert.deepEqual(await s.page.$$eval(`${card} .desc-struct mark`, ms => ms.map(m => [m.textContent, m.className])),
     [['Hydraulik', 'ww'], ['Leiharbeit', 'xw xw--neg'], ['Leiharbeit', 'xw']]);
+  // zählendes Ausschlusswort durchgestrichen ohne Fläche, verneintes unterlegt ohne Strich (Wunsch 16.12.)
+  const st = await s.page.$$eval(`${card} .desc-struct mark.xw`, ms => ms.map(m => { const c = getComputedStyle(m); return [m.className, c.textDecorationLine, c.backgroundColor === 'rgba(0, 0, 0, 0)']; }));
+  assert.deepEqual(st, [['xw xw--neg', 'none', false], ['xw', 'line-through', true]]);
   // Fremdtext bleibt Text
   assert.equal(await s.page.locator(`${card} .desc img`).count(), 0);
   assert.equal(await s.page.evaluate(() => window.__xss), undefined);

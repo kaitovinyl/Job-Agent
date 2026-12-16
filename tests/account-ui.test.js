@@ -1213,3 +1213,39 @@ test('[simuliert] Funde/Automatische Suchen: Kopfzeile wie „Filter“ – glei
     assert.equal(await ang(chev), 0, `${id}: offen → Pfeil nach oben`);
   }
 });
+
+test('[simuliert] Auf-/Zuklappen ohne Springen: Kopfzeile bleibt an ihrer Stelle, auch wenn darunter nichts mehr kommt; Leerraum verschwindet beim Hochscrollen', { skip }, async t => {
+  const s = await session(t, { searches: [sample()], funde: [{ ...FUNDE[0], refnr: 'P-1' }] });
+  await s.page.setViewportSize({ width: 390, height: 760 });
+  const top = sel => s.page.$eval(sel, e => Math.round(e.getBoundingClientRect().top));
+  const info = () => s.page.evaluate(() => ({ y: Math.round(scrollY), max: document.documentElement.scrollHeight - innerHeight }));
+  const fb = () => s.page.$eval('#filter-body', e => e.classList.contains('collapsed'));
+  if (await fb()) await s.page.click('#filter-header');
+  await s.page.evaluate(() => { for (const id of ['funde-card', 'auto-card']) document.getElementById(id).open = false; });
+  await s.page.waitForTimeout(300);
+  // Filter-Kopfzeile oben an den Rand, darunter nur noch der offene Filter (keine Ergebnisse)
+  await s.page.evaluate(() => scrollTo(0, document.getElementById('filter-header').getBoundingClientRect().top + scrollY - 10));
+  await s.page.waitForTimeout(150);
+  assert.equal(await top('#filter-header'), 10);
+  await s.page.click('#filter-header'); await s.page.waitForTimeout(300);
+  assert.equal(await fb(), true);
+  assert.equal(await top('#filter-header'), 10, 'Zuklappen: kein Sprung');
+  await s.page.click('#filter-header'); await s.page.waitForTimeout(300);
+  assert.equal(await fb(), false);
+  assert.equal(await top('#filter-header'), 10, 'Aufklappen: kein Sprung');
+  // Zuklappen, dann ganz nach oben scrollen → Platzhalter weg, Seite nicht künstlich lang
+  await s.page.click('#filter-header'); await s.page.waitForTimeout(300);
+  await s.page.mouse.wheel(0, -5000); await s.page.waitForTimeout(400);
+  assert.equal((await info()).y, 0);
+  assert.equal(await s.page.$eval('#page-spacer', e => e.offsetHeight), 0, 'Leerraum beim Hochscrollen abgebaut');
+  // Funde (<details>): gleiches Verhalten
+  await s.page.evaluate(() => document.getElementById('funde-card').open = true); await s.page.waitForTimeout(300);
+  await s.page.evaluate(() => scrollTo(0, document.querySelector('#funde-card > summary').getBoundingClientRect().top + scrollY - 10));
+  await s.page.waitForTimeout(150);
+  const before = await top('#funde-card > summary');
+  await s.page.click('#funde-card > summary'); await s.page.waitForTimeout(300);
+  assert.equal(await s.page.$eval('#funde-card', e => e.open), false);
+  assert.equal(await top('#funde-card > summary'), before, 'Funde zuklappen: kein Sprung');
+  await s.page.click('#funde-card > summary'); await s.page.waitForTimeout(300);
+  assert.equal(await top('#funde-card > summary'), before, 'Funde aufklappen: kein Sprung');
+});

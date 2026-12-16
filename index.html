@@ -94,6 +94,7 @@
       background: var(--bg-base); color: var(--text-primary);
       line-height: 1.5; min-height: 100vh; overflow-x: hidden;
     }
+    #page-spacer { height: 0; pointer-events: none; }
 
     /* ====================================================
      * LAYOUT
@@ -933,6 +934,7 @@
   </section>
 
   <footer class="footer">Stellenangebote: Bundesagentur für Arbeit</footer>
+  <div id="page-spacer" aria-hidden="true"></div>
   <!-- Erklärung der Markierungen im Anzeigentext (ein gemeinsames Pop-up für alle Karten) -->
   <div class="desc-legend" id="desc-legend" popover role="dialog" aria-labelledby="desc-legend-t">
     <div class="desc-legend__head"><h3 id="desc-legend-t">Markierungen im Anzeigentext</h3>
@@ -1860,8 +1862,42 @@ function updateFilterSummary() {
   const l = filterLabels(currentSearchInput().filters);
   document.getElementById('filter-summary').innerHTML = l.map(x => `<span class="chip">${esc(x)}</span>`).join('');
 }
-document.getElementById('filter-header').addEventListener('click', () => setFilterOpen(document.getElementById('filter-body').classList.contains('collapsed')));
-document.getElementById('filter-summary').addEventListener('click', () => setFilterOpen(true));
+// Auf-/Zuklappen ohne Springen: die angetippte Kopfzeile bleibt an ihrer Stelle auf dem Bildschirm.
+// Problem ohne das: Zuklappen macht die Seite kürzer als die Scrollposition → Browser springt nach oben;
+// Chrome am Handy springt beim Aufklappen teils wieder zurück. Lösung: unsichtbarer Platzhalter am Seitenende
+// (so groß wie nötig, schrumpft beim Hochscrollen von selbst) + Kopfzeile nach der Änderung zurückschieben.
+const pageSpacer = document.getElementById('page-spacer');
+function trimSpacer() {
+  const h = pageSpacer.offsetHeight;
+  if (!h) return;
+  const contentBottom = document.documentElement.scrollHeight - h;
+  pageSpacer.style.height = Math.max(0, Math.ceil(window.scrollY + window.innerHeight - contentBottom)) + 'px';
+}
+window.addEventListener('scroll', trimSpacer, { passive: true });
+window.addEventListener('resize', trimSpacer);
+function keepPlace(anchor) {
+  const before = anchor.getBoundingClientRect().top;
+  pageSpacer.style.height = window.innerHeight + 'px';   // Reserve, damit die Seite nicht kürzer wird
+  return () => {
+    const diff = anchor.getBoundingClientRect().top - before;
+    if (Math.abs(diff) >= 1) window.scrollBy(0, diff);
+    trimSpacer();
+  };
+}
+function toggleFilterKeepPlace(open) {
+  const done = keepPlace(document.getElementById('filter-header'));
+  setFilterOpen(open);
+  done();
+}
+document.getElementById('filter-header').addEventListener('click', () => toggleFilterKeepPlace(document.getElementById('filter-body').classList.contains('collapsed')));
+document.getElementById('filter-summary').addEventListener('click', () => toggleFilterKeepPlace(true));
+// Funde / Automatische Suchen (<details>): gleich behandeln. Klick kommt vor dem Umschalten, „toggle“ danach.
+for (const id of ['funde-card', 'auto-card']) {
+  const d = document.getElementById(id), sum = d.querySelector('summary');
+  let done = null;
+  sum.addEventListener('click', () => { done = keepPlace(sum); });
+  d.addEventListener('toggle', () => { if (done) { done(); done = null; } });
+}
 let filterOpenSaved = null; try { filterOpenSaved = localStorage.getItem(FILTER_OPEN_KEY); } catch { /* privat */ }
 if (filterOpenSaved === '1') setFilterOpen(true);
 

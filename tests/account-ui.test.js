@@ -214,9 +214,10 @@ test('[simuliert] Übergabe: Fehler vom Server (z. B. Grenze erreicht) wird im S
 });
 
 test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, speichert per PUT', { skip }, async t => {
-  const s = await session(t, { searches: [sample()] });
+  const s = await session(t, { searches: [sample({ filters: { ...sample().filters, maxAgeDays: 3 } })] });
   await s.openAuto();
   await s.page.click('.auto-item [data-act="edit"]'); await s.page.waitForTimeout(800);
+  assert.deepEqual(await s.page.$$eval('.age-btn.active', b => b.map(x => x.dataset.age)), ['3'], 'Veröffentlicht geladen');
   assert.equal(await s.page.inputValue('#q'), 'Mechatroniker');
   assert.equal(await s.page.inputValue('#loc'), 'Augsburg');
   assert.equal(await s.page.getAttribute('.radius-btn[data-radius="50"]', 'class').then(c => /active/.test(c)), true);
@@ -232,6 +233,7 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
   const last = s.baReqs.at(-1);
   assert.equal(last.get('was'), 'Mechatroniker'); assert.equal(last.get('umkreis'), '50');
   assert.equal(last.get('zeitarbeit'), 'false'); assert.equal(last.get('angebotsart'), '1');
+  assert.equal(last.get('veroeffentlichtseit'), '7', '3 Tage → BA-Stufe 7');
 
   await s.page.fill('#loc', 'Ingolstadt');
   await s.page.click('#btn-save-auto');
@@ -242,6 +244,7 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
   assert.equal(put.id, 'a1b2c3d4e5f60718');
   assert.equal(put.body.location, 'Ingolstadt');
   assert.equal(put.body.filters.hideTraining, true);
+  assert.equal(put.body.filters.maxAgeDays, 3);
   assert.equal(put.body.filters.showShift, true, 'Schicht-Einstellung unverändert gespeichert');
   assert.equal(s.calls.some(c => c.method === 'POST' && c.path === 'searches'), false, 'kein Duplikat');
   assert.equal(await s.visible('#edit-banner'), false);

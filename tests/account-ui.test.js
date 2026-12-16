@@ -1215,7 +1215,7 @@ test('[simuliert] Funde/Automatische Suchen: Kopfzeile wie „Filter“ – glei
 });
 
 test('[simuliert] Auf-/Zuklappen ohne Springen: Kopfzeile bleibt an ihrer Stelle, auch wenn darunter nichts mehr kommt; Leerraum verschwindet beim Hochscrollen', { skip }, async t => {
-  const s = await session(t, { searches: [sample()], funde: [{ ...FUNDE[0], refnr: 'P-1' }] });
+  const s = await session(t, { searches: [sample()], funde: Array.from({ length: 6 }, (_, k) => ({ ...FUNDE[0], refnr: 'P-' + k })) });
   await s.page.setViewportSize({ width: 390, height: 760 });
   const top = sel => s.page.$eval(sel, e => Math.round(e.getBoundingClientRect().top));
   const info = () => s.page.evaluate(() => ({ y: Math.round(scrollY), max: document.documentElement.scrollHeight - innerHeight }));
@@ -1238,11 +1238,18 @@ test('[simuliert] Auf-/Zuklappen ohne Springen: Kopfzeile bleibt an ihrer Stelle
   await s.page.mouse.wheel(0, -5000); await s.page.waitForTimeout(400);
   assert.equal((await info()).y, 0);
   assert.equal(await s.page.$eval('#page-spacer', e => e.offsetHeight), 0, 'Leerraum beim Hochscrollen abgebaut');
-  // Funde (<details>): gleiches Verhalten
+  // Funde (<details>): gleiches Verhalten (hoher Bildschirm, damit unter Funde zu wenig Seite bleibt)
+  await s.page.setViewportSize({ width: 390, height: 1100 });
   await s.page.evaluate(() => document.getElementById('funde-card').open = true); await s.page.waitForTimeout(300);
   await s.page.evaluate(() => scrollTo(0, document.querySelector('#funde-card > summary').getBoundingClientRect().top + scrollY - 10));
   await s.page.waitForTimeout(150);
   const before = await top('#funde-card > summary');
+  assert.equal(before, 10, 'Funde-Kopfzeile oben am Rand');
+  // Szenario muss das Problem wirklich auslösen: ohne Funde-Inhalt wäre die Seite kürzer als die Scrollposition
+  const short = await s.page.evaluate(() => { const c = document.getElementById('funde-card');
+    return document.documentElement.scrollHeight - document.getElementById('page-spacer').offsetHeight - c.offsetHeight
+      + c.querySelector('summary').offsetHeight < scrollY + innerHeight; });
+  assert.ok(short, 'Testszenario: Zuklappen würde ohne Schutz springen');
   await s.page.click('#funde-card > summary'); await s.page.waitForTimeout(300);
   assert.equal(await s.page.$eval('#funde-card', e => e.open), false);
   assert.equal(await top('#funde-card > summary'), before, 'Funde zuklappen: kein Sprung');

@@ -169,6 +169,8 @@
       font-weight: 500; font-family: inherit; cursor: pointer; transition: all .15s; text-align: center;
     }
     .radius-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .age-row { margin-bottom: 0; }
+    .age-hint { font-size: .75rem; color: var(--text-muted); margin-top: 6px; }
     .data-source-banner {
       display: flex; align-items: center; gap: 8px;
       padding: 8px 12px; margin-bottom: 12px;
@@ -780,6 +782,19 @@
 
     <div class="filter-body collapsed" id="filter-body">
 
+      <!-- Veröffentlicht: Alter der Anzeige (BA: erste Veröffentlichung) -->
+      <div class="filter-section">
+        <p class="filter-section__title">Veröffentlicht vor höchstens</p>
+        <div class="radius-row age-row" role="group" aria-label="Veröffentlicht vor höchstens">
+          <button class="radius-btn age-btn active" type="button" data-age="0">Alle</button>
+          <button class="radius-btn age-btn" type="button" data-age="14">14 Tage</button>
+          <button class="radius-btn age-btn" type="button" data-age="7">7 Tage</button>
+          <button class="radius-btn age-btn" type="button" data-age="3">3 Tage</button>
+          <button class="radius-btn age-btn" type="button" data-age="1">1 Tag</button>
+        </div>
+        <p class="age-hint">1 Tag = heute und gestern. Stellen ohne Datum bleiben sichtbar.</p>
+      </div>
+
       <!-- Arbeitsvertrag -->
       <div class="filter-section">
         <p class="filter-section__title">Arbeitsvertrag</p>
@@ -1213,7 +1228,7 @@ const BA_PAGE_SIZE = 100;       // Stellen pro BA-Anfrage (Proxy erlaubt maximal
 const BA_MAX_RESULTS = 10000;   // harte Grenze der BA pro Suche (Seite 101 -> HTTP 400 "Ergebnismenge überschritten")
 const BA_LOAD_ALL_CAP = 1000;   // "Alle laden" holt höchstens so viele Stellen (ca. 10 Anfragen, ~1,5 MB)
 
-async function fetchBAJobs(query, location, radius, hideTemp, page = 1, hideTraining = false, hideRecruiter = false) {
+async function fetchBAJobs(query, location, radius, hideTemp, page = 1, hideTraining = false, hideRecruiter = false, maxAgeDays = 0) {
   const params = new URLSearchParams();
   if (query)    params.set('was', query);
   if (location) params.set('wo', location);
@@ -1221,6 +1236,8 @@ async function fetchBAJobs(query, location, radius, hideTemp, page = 1, hideTrai
   if (hideTemp) params.set('zeitarbeit', 'false'); // serverseitig: BA filtert Zeitarbeit heraus
   if (hideTraining) params.set('angebotsart', '1'); // serverseitig: nur Arbeitsstellen (keine Ausbildung/Praktikum)
   if (hideRecruiter) params.set('pav', 'false');    // serverseitig: ohne private Arbeitsvermittlung (BA-Kennzeichen)
+  // serverseitig grob vorfiltern (BA kennt nur 1/7/14/28 Tage), genau filtert filterJobs
+  if (maxAgeDays > 0) params.set('veroeffentlichtseit', String(JobFilters.baDaysFor(maxAgeDays)));
   params.set('size', String(BA_PAGE_SIZE));
   if (page > 1) params.set('page', String(page));  // BA zählt ab 1
 
@@ -1276,6 +1293,8 @@ const DEFAULTS = Object.freeze({
   //   false (Standard) = BA-Treffer werden nicht lokal nach dem Suchwort gefiltert (die BA hat schon gesucht)
   //   true             = Suchwort muss in Titel, Firma oder Beschreibung vorkommen
   strictQuery:   false,
+  // Veröffentlicht vor höchstens … Tagen (0 = alle; 1 = heute und gestern)
+  maxAgeDays:    0,
   // Ausschlusswörter (Komma-Liste, siehe filters.js); leer = keine
   excludeWords:  '',
 });
@@ -1325,6 +1344,9 @@ function getActiveChips() {
 
   // Suchwort streng — Chip erscheint wenn Toggle AN
   if (state.strictQuery) chips.push({ key: 'strictQuery', label: 'Suchwort streng geprüft' });
+
+  // Veröffentlicht
+  if (state.maxAgeDays > 0) chips.push({ key: 'maxAgeDays', label: 'Veröffentlicht max. ' + state.maxAgeDays + (state.maxAgeDays === 1 ? ' Tag' : ' Tage') });
 
   // Ausschlusswörter
   if (JobFilters.parseWords(state.excludeWords).length) chips.push({ key: 'excludeWords', label: 'Ausschlusswörter' });
@@ -1633,7 +1655,9 @@ function renderResults() {
  * 9. UPDATE (alle abhängigen Elemente neu rendern)
  * ====================================================== */
 // Letzte erfolgreiche BA-Suche (außerhalb von state, damit "Filter zurücksetzen" sie nicht löscht)
-let lastSearch = null;   // { query, location, radius, hideTemp, hideTraining, hideRecruiter, page }
+let lastSearch = null;   // { query, location, radius, hideTemp, hideTraining, hideRecruiter, maxAgeDays, page }
+// BA-Zeitraum ändert sich nur, wenn die nötige BA-Stufe (1/7/14/28) wechselt; 7 → 3 Tage filtert lokal
+const baAgeChanged = () => JobFilters.baDaysFor(lastSearch.maxAgeDays) !== JobFilters.baDaysFor(state.maxAgeDays);
 let loadingMore = false;
 let tempRefetching = false;
 
@@ -1649,7 +1673,9 @@ async function refetchForServerFilters() {
   const loader = document.getElementById('loading-overlay');
   loader.classList.add('visible');
   try {
-    activeJobs = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, wanted, 1, wantedTraining, wantedRecruiter);
+    const wantedAge = state.maxAgeDays;
+    activeJobs = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, wanted, 1, wantedTraining, wantedRecruiter, wantedAge);
+    lastSearch.maxAgeDays = wantedAge;
     lastSearch.hideTemp = wanted;
     lastSearch.hideTraining = wantedTraining;
     lastSearch.hideRecruiter = wantedRecruiter;
@@ -1662,6 +1688,8 @@ async function refetchForServerFilters() {
     state.hideTemp = lastSearch.hideTemp;
     state.hideTraining = lastSearch.hideTraining;
     state.hideRecruiter = lastSearch.hideRecruiter;
+    state.maxAgeDays = lastSearch.maxAgeDays;
+    syncAgeUI(state.maxAgeDays);
     syncToggleUI('hideTemp', state.hideTemp);
     syncToggleUI('hideTraining', state.hideTraining);
     syncToggleUI('hideRecruiter', state.hideRecruiter);
@@ -1688,7 +1716,7 @@ async function loadMoreFromBA(all = false) {
       const next = lastSearch.page + 1;
       if (next > BA_MAX_RESULTS / BA_PAGE_SIZE) break;          // BA liefert darüber hinaus nichts
       if (btn) btn.textContent = `Lade … ${activeJobs.length} von ${all ? stopAt : target}`;
-      const more = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, lastSearch.hideTemp, next, lastSearch.hideTraining, lastSearch.hideRecruiter);
+      const more = await fetchBAJobs(lastSearch.query, lastSearch.location, lastSearch.radius, lastSearch.hideTemp, next, lastSearch.hideTraining, lastSearch.hideRecruiter, lastSearch.maxAgeDays);
       if (gen !== dataGen) break;    // inzwischen neu gesucht -> Antwort verwerfen
       const known = new Set(activeJobs.map(j => j.id));
       activeJobs = activeJobs.concat(more.filter(j => !known.has(j.id)));
@@ -1707,7 +1735,7 @@ async function loadMoreFromBA(all = false) {
 function update() {
   updateFilterSummary();
   if (state.dataSource === 'real' && lastSearch &&
-      (lastSearch.hideTemp !== state.hideTemp || lastSearch.hideTraining !== state.hideTraining || lastSearch.hideRecruiter !== state.hideRecruiter)) {
+      (lastSearch.hideTemp !== state.hideTemp || lastSearch.hideTraining !== state.hideTraining || lastSearch.hideRecruiter !== state.hideRecruiter || baAgeChanged())) {
     refetchForServerFilters();
     return;
   }
@@ -1764,11 +1792,24 @@ function bindToggle(toggleKey, stateKey, onValue, offValue, alsoStateKeys = []) 
  * ====================================================== */
 
 // Radius-Buttons
-document.querySelectorAll('.radius-btn').forEach(btn => {
+document.querySelectorAll('.radius-btn[data-radius]').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.radius-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.radius-btn[data-radius]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     state.radius = parseInt(btn.dataset.radius, 10);
+    update();
+  });
+});
+
+// Veröffentlicht-Buttons (Alter der Anzeige)
+function syncAgeUI(n) {
+  document.querySelectorAll('.age-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.age) === n));
+}
+document.querySelectorAll('.age-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.maxAgeDays = Number(btn.dataset.age);
+    syncAgeUI(state.maxAgeDays);
+    state.visibleCount = 5;
     update();
   });
 });
@@ -1834,9 +1875,11 @@ document.getElementById('btn-reset').addEventListener('click', () => {
   document.getElementById('loc').value = '';
 
   // Radius-Buttons
-  document.querySelectorAll('.radius-btn').forEach(b => {
+  document.querySelectorAll('.radius-btn[data-radius]').forEach(b => {
     b.classList.toggle('active', parseInt(b.dataset.radius, 10) === DEFAULTS.radius);
   });
+
+  syncAgeUI(DEFAULTS.maxAgeDays);
 
   // Vertragsart-Radio
   document.getElementById('c-egal').checked = true;
@@ -1877,9 +1920,9 @@ async function triggerSearch() {
   const minDelay = new Promise(resolve => setTimeout(resolve, 700));
 
   try {
-    activeJobs = await fetchBAJobs(state.query, state.location, state.radius, state.hideTemp, 1, state.hideTraining, state.hideRecruiter);
+    activeJobs = await fetchBAJobs(state.query, state.location, state.radius, state.hideTemp, 1, state.hideTraining, state.hideRecruiter, state.maxAgeDays);
     state.dataSource = 'real';
-    lastSearch = { query: state.query, location: state.location, radius: state.radius, hideTemp: state.hideTemp, hideTraining: state.hideTraining, hideRecruiter: state.hideRecruiter, page: 1 };
+    lastSearch = { query: state.query, location: state.location, radius: state.radius, hideTemp: state.hideTemp, hideTraining: state.hideTraining, hideRecruiter: state.hideRecruiter, maxAgeDays: state.maxAgeDays, page: 1 };
     dataGen++;
   } catch (err) {
     // Abruf fehlgeschlagen (CORS, Netzwerk, Timeout, HTTP-Fehler, ...)
@@ -1990,12 +2033,14 @@ function currentSearchInput() {
     query: $id('q').value, location: $id('loc').value, radius: state.radius,
     filters: { contract: state.contract, fullTime: state.fullTime, partTime: state.partTime, showShift: state.showShift,
       hideTemp: state.hideTemp, hideRecruiter: state.hideRecruiter, hideTraining: state.hideTraining, strictQuery: state.strictQuery,
-      excludeWords: JobFilters.parseWords(state.excludeWords) },
+      maxAgeDays: state.maxAgeDays, excludeWords: JobFilters.parseWords(state.excludeWords) },
   };
 }
 
 function filterLabels(f) {
   const l = [];
+  if (f.maxAgeDays === 1) l.push('ab gestern');
+  else if (f.maxAgeDays > 1) l.push(`≤ ${f.maxAgeDays} Tage alt`);
   if (f.contract === 'permanent') l.push('unbefristet');
   if (f.contract === 'fixed_term') l.push('befristet');
   if (f.fullTime && !f.partTime) l.push('Vollzeit');
@@ -2054,13 +2099,14 @@ function setEditing(s) {
 function loadIntoForm(s) {
   $id('q').value = s.query; $id('loc').value = s.location;
   state.radius = s.radius;
-  document.querySelectorAll('.radius-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.radius, 10) === s.radius));
+  document.querySelectorAll('.radius-btn[data-radius]').forEach(b => b.classList.toggle('active', parseInt(b.dataset.radius, 10) === s.radius));
   state.contract = s.filters.contract;
   const radio = { egal: 'c-egal', permanent: 'c-perm', fixed_term: 'c-fixed' }[s.filters.contract];
   if (radio) $id(radio).checked = true;
   for (const k of ['fullTime', 'partTime', 'showShift', 'hideTemp', 'hideRecruiter', 'hideTraining', 'strictQuery']) {
     state[k] = s.filters[k]; syncToggleUI(k, s.filters[k]);
   }
+  state.maxAgeDays = s.filters.maxAgeDays || 0; syncAgeUI(state.maxAgeDays);
   state.showNight = s.filters.showShift;   // ein Schalter für Schicht/Nacht/Wochenende
   state.excludeWords = (s.filters.excludeWords || []).join(', ');
   $id('exclude-words').value = state.excludeWords;

@@ -46,13 +46,14 @@ function stateFor(search) {
   return { query: search.query, location: search.location, radius: search.radius, contract: f.contract || 'egal',
     fullTime: f.fullTime !== false, partTime: f.partTime !== false, showShift: !!f.showShift, showNight: !!f.showShift,
     hideTemp: !!f.hideTemp, hideRecruiter: !!f.hideRecruiter, hideTraining: !!f.hideTraining, strictQuery: !!f.strictQuery,
-    excludeWords: Array.isArray(f.excludeWords) ? f.excludeWords : [] };
+    maxAgeDays: Number(f.maxAgeDays) || 0, excludeWords: Array.isArray(f.excludeWords) ? f.excludeWords : [] };
 }
 
 // Wendet dieselben Filter an wie die App. Liefert [{ raw, job }]
-function matchSearch(rawJobs, search) {
+// now: Zeitpunkt des Laufs → „heute“ (Berliner Datum) für den Filter „Veröffentlicht“
+function matchSearch(rawJobs, search, now = new Date()) {
   const pairs = rawJobs.map((raw, i) => ({ raw, job: mapBAJobToLocalFormat(raw, i) }));
-  const kept = new Set(filterJobs(pairs.map(p => p.job), stateFor(search)));
+  const kept = new Set(filterJobs(pairs.map(p => p.job), { ...stateFor(search), today: berlinDate(now) }));
   return pairs.filter(p => kept.has(p.job));
 }
 
@@ -79,10 +80,16 @@ function buildMessage(search, funde, { appUrl, now, otherNames = {} }) {
   return lines.join('\n');
 }
 
+// Zeitraum der Ausgangsstand-Zählung: BA liefert 28 Tage, der Filter „Veröffentlicht“ grenzt ggf. weiter ein
+const spanText = search => {
+  const n = (search.filters && search.filters.maxAgeDays) || DAYS;
+  return n === 1 ? 'von heute und gestern' : `der letzten ${n} Tage`;
+};
+
 function baselineMessage(search, count, changed) {
   const head = changed ? `🔄 <b>${escapeHtml(search.name)}</b>: Kriterien geändert, neuer Ausgangsstand gespeichert`
                        : `✅ <b>${escapeHtml(search.name)}</b>: Ausgangsstand gespeichert`;
-  return `${head} (${count} passende Stelle${count === 1 ? '' : 'n'} der letzten ${DAYS} Tage).\nAb jetzt melde ich nur neue Stellen.`;
+  return `${head} (${count} passende Stelle${count === 1 ? '' : 'n'} ${spanText(search)}).\nAb jetzt melde ich nur neue Stellen.`;
 }
 
 // Telegram macht aus „/Std“ einen antippbaren Bot-Befehl → in Nachrichten „pro Std.“ statt „/Std.“
@@ -118,9 +125,9 @@ async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, status
       r.status = 'fehler'; r.error = `BA-Abruf fehlgeschlagen: ${e.message}`; report.errors.push(`${search.name}: ${r.error}`);
       continue;   // Merkliste unverändert lassen
     }
-    const matched = matchSearch(res.jobs, search);
+    const matched = matchSearch(res.jobs, search, now);
     const excluded = (search.filters && (search.filters.excludeWords || []).length)
-      ? matchSearch(res.jobs, { ...search, filters: { ...search.filters, excludeWords: [] } }).length - matched.length : 0;
+      ? matchSearch(res.jobs, { ...search, filters: { ...search.filters, excludeWords: [] } }, now).length - matched.length : 0;
     Object.assign(r, { loaded: res.jobs.length, total: res.total, matched: matched.length, excluded, capped: res.capped });
 
     const baseAt = Number(await redis.cmd('GET', `base:${user.uid}:${search.id}`)) || 0;

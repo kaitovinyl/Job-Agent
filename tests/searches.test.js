@@ -39,7 +39,7 @@ test('[simuliert] Suchen: anlegen, auflisten, Standardwerte und Wunschwörter we
   const s = r.body.search;
   assert.match(s.id, /^[0-9a-f]{16}$/);
   assert.deepEqual(s.filters, { contract: 'permanent', fullTime: true, partTime: false, showShift: false,   // partTime fehlt im Beispiel → Standard (nur Vollzeit)
-    hideTemp: true, hideRecruiter: true, hideTraining: true, strictQuery: false, excludeWords: [] });   // hideRecruiter fehlt → Standard
+    hideTemp: true, hideRecruiter: true, hideTraining: true, strictQuery: false, maxAgeDays: 0, excludeWords: [] });   // hideRecruiter/maxAgeDays fehlen → Standard
   assert.deepEqual(s.wishWords, ['SPS', 'Hydraulik']);
   assert.equal(s.active, true);
   const l = await call({ session: w.a });
@@ -133,4 +133,16 @@ test('[simuliert] Suchen: Ausschlusswörter werden geprüft (max. 10, je ≤ 40 
   await new Promise(r => setTimeout(r, 5));
   const up = await call({ method: 'PUT', session: w.a, query: { id: ok.body.search.id }, body: { filters: { ...ok.body.search.filters, excludeWords: ['Vertrieb'] } } });
   assert.notEqual(up.body.search.criteriaChangedAt, before, 'Ausschlusswörter ändern -> neuer Ausgangsstand');
+});
+
+test('[simuliert] Suchen: „Veröffentlicht“ nur 0/1/3/7/14 Tage, wird gespeichert', async () => {
+  const w = await world();
+  for (const bad of [2, 28, -1, '7', null, 7.5]) {
+    const r = await call({ method: 'POST', session: w.a, body: { ...sample(), filters: { ...sample().filters, maxAgeDays: bad } } });
+    assert.equal(r.code, 400, `maxAgeDays ${JSON.stringify(bad)} muss abgelehnt werden`);
+    assert.match(r.body.error, /Veröffentlicht/);
+  }
+  const ok = await call({ method: 'POST', session: w.a, body: { ...sample(), filters: { ...sample().filters, maxAgeDays: 3 } } });
+  assert.equal(ok.code, 201);
+  assert.equal(ok.body.search.filters.maxAgeDays, 3);
 });

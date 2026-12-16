@@ -544,3 +544,41 @@ test('[simuliert] UI: Vermittlungs-Schalter fragt die BA mit pav=false (private 
   assert.equal(s.reqs.at(-1).has('pav'), false);
   assert.match(await s.page.innerText('[data-toggle="hideRecruiter"]'), /Arbeits- & Personalvermittlung/);
 });
+
+test('[simuliert] UI: Veröffentlicht – BA-Zeitraum in der Anfrage, 3 Tage lokal genau, Neuabruf nur bei anderer BA-Stufe, Zurücksetzen', { skip }, async t => {
+  const s = await session(t);
+  const ymd = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() - n * 864e5));
+  const mk = (ref, days) => ({ ...fixture().ergebnisliste[1], referenznummer: ref, stellenangebotsTitel: `Alter ${ref} (m/w/d)`, datumErsteVeroeffentlichung: ymd(days) });
+  s.extraList = [mk('A0', 0), mk('A1', 1), mk('A3', 3), mk('A5', 5), mk('A10', 10)];
+  await s.openConditions(); await s.search();
+  assert.equal(s.reqs[0].has('veroeffentlicht' + 'seit'), false, 'Alle: kein Zeitraum');
+  const titles = async () => {
+    while (await s.page.$('#btn-show-more')) { await s.page.click('#btn-show-more'); await s.page.waitForTimeout(150); }
+    return s.page.$$eval('.job-card .fund__title', els => els.map(e => e.textContent).filter(x => /^Alter /.test(x)).map(x => x.split(' ')[1]).sort().join(','));
+  };
+  // Fixture-Stellen (Sept.) bleiben bei „Alle“ sichtbar
+  assert.equal(await titles(), 'A0,A1,A10,A3,A5');
+  await s.page.click('.age-btn[data-age="7"]'); await s.page.waitForTimeout(1000);
+  assert.equal(s.reqs.length, 2); assert.equal(s.reqs[1].get('veroeffentlichtseit'), '7');
+  assert.equal(await titles(), 'A0,A1,A3,A5');
+  assert.doesNotMatch(await s.text(), /Industriemechaniker\(m\/w\/d\)/, 'alte Fixture-Stelle (24.09.) ausgeblendet');
+  await s.page.click('.age-btn[data-age="3"]'); await s.page.waitForTimeout(600);
+  assert.equal(s.reqs.length, 2, '7 → 3 Tage: gleiche BA-Stufe, kein Neuabruf');
+  assert.equal(await titles(), 'A0,A1,A3');
+  await s.page.click('.age-btn[data-age="1"]'); await s.page.waitForTimeout(1000);
+  assert.equal(s.reqs.length, 3); assert.equal(s.reqs[2].get('veroeffentlichtseit'), '1');
+  assert.equal(await titles(), 'A0,A1');
+  assert.deepEqual(await s.page.$$eval('.age-btn.active', b => b.map(x => x.dataset.age)), ['1']);
+  assert.deepEqual(await s.page.$$eval('.radius-btn[data-radius].active', b => b.map(x => x.dataset.radius)), ['10'], 'Umkreis unberührt');
+  await s.page.click('#btn-reset'); await s.page.waitForTimeout(1000);
+  assert.deepEqual(await s.page.$$eval('.age-btn.active', b => b.map(x => x.dataset.age)), ['0']);
+});
+
+test('[simuliert] UI: Veröffentlicht – 5 Knöpfe passen bei 320 px in eine Zeile, Text nicht abgeschnitten', { skip }, async t => {
+  const s = await session(t);
+  await s.page.setViewportSize({ width: 320, height: 700 });
+  const r = await s.page.$$eval('.age-btn', bs => bs.map(b => { const q = b.getBoundingClientRect(); return { top: Math.round(q.top), right: q.right, over: b.scrollWidth > b.clientWidth }; }));
+  assert.equal(r.length, 5);
+  assert.equal(new Set(r.map(x => x.top)).size, 1, 'eine Zeile');
+  assert.ok(r.every(x => !x.over && x.right <= 320), JSON.stringify(r));
+});

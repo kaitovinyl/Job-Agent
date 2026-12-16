@@ -8,7 +8,8 @@ const CONTRACTS = ['egal', 'permanent', 'fixed_term'];
 const BOOL_FILTERS = ['fullTime', 'partTime', 'showShift', 'hideTemp', 'hideRecruiter', 'hideTraining', 'strictQuery'];
 const MAX_EXCLUDE_WORDS = 10;
 const FILTER_DEFAULTS = Object.freeze({ contract: 'egal', fullTime: true, partTime: false, showShift: false,
-  hideTemp: true, hideRecruiter: true, hideTraining: true, strictQuery: false, excludeWords: Object.freeze([]) });
+  hideTemp: true, hideRecruiter: true, hideTraining: true, strictQuery: false, maxAgeDays: 0, excludeWords: Object.freeze([]) });
+const AGE_DAYS = [0, 1, 3, 7, 14];   // „Veröffentlicht“: höchstens so viele Tage alt (0 = alle)
 // Felder, deren Änderung die Suche "neu" macht (Ausgangsstand wird beim nächsten Lauf neu erfasst)
 const CRITERIA = ['query', 'location', 'radius', 'filters'];   // Wunschwörter nicht: die ändern nur Highlights
 
@@ -45,6 +46,7 @@ function parseFilters(f) {
   const out = { ...FILTER_DEFAULTS };
   if (f.contract !== undefined) { if (!CONTRACTS.includes(f.contract)) fail('Arbeitsvertrag: ungültiger Wert.'); out.contract = f.contract; }
   for (const k of BOOL_FILTERS) if (f[k] !== undefined) { if (typeof f[k] !== 'boolean') fail(`Filter ${k}: ungültiger Wert.`); out[k] = f[k]; }
+  if (f.maxAgeDays !== undefined) { if (!AGE_DAYS.includes(f.maxAgeDays)) fail('Veröffentlicht: ungültiger Wert.'); out.maxAgeDays = f.maxAgeDays; }
   out.excludeWords = parseWordList(f.excludeWords, { plural: 'Ausschlusswörter', singular: 'Ein Ausschlusswort', max: MAX_EXCLUDE_WORDS });
   if (!out.fullTime && !out.partTime) fail('Bitte mindestens Vollzeit oder Teilzeit wählen.');
   return out;

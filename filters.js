@@ -135,6 +135,17 @@
     return null;
   }
 
+  // Alter in Kalendertagen (Berliner Datum): heute = 0, gestern = 1. Kein ISO-Datum → null.
+  function ageDays(published, today = berlinToday()) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(published || ''));
+    const t = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(today || ''));
+    if (!m || !t) return null;
+    return Math.round((Date.UTC(t[1], t[2] - 1, t[3]) - Date.UTC(m[1], m[2] - 1, m[3])) / 86400000);
+  }
+  // Kleinster BA-Wert für „veröffentlicht seit“ (1, 7, 14, 28 Tage), der n Tage abdeckt; 0 → kein Parameter.
+  const baDaysFor = n => (n > 0 ? [1, 7, 14, 28].find(d => d >= n) || 28 : 0);
+  const AGE_OPTIONS = [0, 14, 7, 3, 1];
+
   function filterJobs(jobs, state) {
     const excl    = parseWords(state.excludeWords);
     const q       = state.query.trim().toLowerCase();
@@ -186,6 +197,13 @@
       if (state.hideTemp      && job.isTemporaryWork && !job.tempIsHeuristic) return false;
       if (state.hideRecruiter && job.isRecruiter)           return false;
       if (state.hideTraining  && job.isTrainingOrInternship) return false;
+
+      // — Alter: nur Stellen, die höchstens maxAgeDays Kalendertage alt sind (0 = alle).
+      //   Unbekanntes Datum → bleibt sichtbar (lieber zeigen als still verlieren).
+      if (state.maxAgeDays > 0) {
+        const a = ageDays(job.publishedAt, state.today);
+        if (a !== null && a > state.maxAgeDays) return false;
+      }
 
       // — Ausschlusswörter —
       if (excl.length && excludeHit(job, excl)) return false;
@@ -429,7 +447,7 @@
     return out.filter((x, i, a) => !a.slice(0, i).some(y => x.start < y.end && y.start < x.end));   // keine Überlappung
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts, descRows, descKey: t => String(t || '').replace(BULLET, '').trim(), descKeywords };
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts, descRows, descKey: t => String(t || '').replace(BULLET, '').trim(), descKeywords, ageDays, baDaysFor, AGE_OPTIONS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -443,3 +443,21 @@ test('[simuliert] Zeitplan-Lauf mit neuen Stellen: Suchen ohne Neues stehen unte
   await w.run([s1, s2, s3, p], { now: new Date(T0.getTime() + 7200e3) });
   assert.doesNotMatch(w.sent.at(-1).text, /Ohne neue Stellen/);
 });
+
+test('[simuliert] Veröffentlicht: automatische Suche zählt/meldet nur Stellen bis maxAgeDays (Datum des Laufs, Berlin)', async () => {
+  const w = world(); const s = search({ filters: { ...FILTER_DEFAULTS, maxAgeDays: 3 } });
+  // T0 = 11.12. 07:30 Berlin → 3 Tage = ab 08.12.
+  w.ba.jobs[s.id] = [job({ datumErsteVeroeffentlichung: '2026-12-11' }), job({ datumErsteVeroeffentlichung: '2026-12-08' }),
+    job({ datumErsteVeroeffentlichung: '2026-12-07' }), job({ datumErsteVeroeffentlichung: '2026-11-20' })];
+  await w.run([s]);
+  assert.match(w.sent[0].text, /Ausgangsstand gespeichert \(2 passende Stellen der letzten 3 Tage\)/);
+  // nächster Lauf: neue alte Stelle (z. B. erst jetzt im Umkreis) wird nicht gemeldet, neue frische schon
+  w.ba.jobs[s.id].push(job({ ref: 'ALT', datumErsteVeroeffentlichung: '2026-12-01' }), job({ ref: 'NEU', datumErsteVeroeffentlichung: '2026-12-11' }));
+  const r = await w.run([s], { now: new Date(T0.getTime() + 3600e3) });
+  assert.deepEqual(Object.keys(w.funde()), ['NEU']);
+  assert.equal(r.searches[0].status !== 'ausgangsstand', true);
+  const w1 = world(); const s1 = search({ filters: { ...FILTER_DEFAULTS, maxAgeDays: 1 } });
+  w1.ba.jobs[s1.id] = [job({ datumErsteVeroeffentlichung: '2026-12-10' })];
+  await w1.run([s1]);
+  assert.match(w1.sent[0].text, /\(1 passende Stelle von heute und gestern\)/);
+});

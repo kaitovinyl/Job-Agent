@@ -182,6 +182,7 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   await s.page.click('label[for="c-perm"]');
   // Standard ist schon: nur Vollzeit, ohne Zeitarbeit, ohne Ausbildung → Ausbildung wieder zeigen
   await s.page.click(TOGGLE('hideTraining'));
+  await s.page.click('.age-btn[data-age="7"]');
   await s.page.fill('#exclude-words', ' Vertrieb, Lager* ,,');
   await s.page.waitForTimeout(400);
   await s.page.click('#btn-save-auto');
@@ -192,11 +193,12 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   assert.deepEqual(post.body, {
     query: 'Elektroniker', location: 'Ulm', radius: 10, name: 'Elektro Ulm', wishWords: 'SPS, KNX',
     filters: { contract: 'permanent', fullTime: true, partTime: false, showShift: false, hideTemp: true,
-      hideRecruiter: true, hideTraining: false, strictQuery: false, excludeWords: ['Vertrieb', 'Lager*'] },
+      hideRecruiter: true, hideTraining: false, strictQuery: false, maxAgeDays: 7, excludeWords: ['Vertrieb', 'Lager*'] },
   });
   assert.equal(await s.visible('#save-panel'), false);
   const list = await s.page.innerText('#auto-list');
   assert.match(list, /Elektro Ulm/); assert.match(list, /unbefristet/); assert.match(list, /Vollzeit/); assert.match(list, /ohne Schicht\/WE/); assert.doesNotMatch(list, /Nacht/); assert.match(list, /SPS, KNX/); assert.match(list, /🚫 Vertrieb, Lager\*/);
+  assert.match(list, /≤ 7 Tage alt/);
   assert.equal(await s.page.innerText('#auto-count'), '1/3');
 });
 

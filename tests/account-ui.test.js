@@ -1120,7 +1120,7 @@ test('[simuliert] Anzeigentext: Ausschlusswörter farbig markiert, verneinte dur
 test('[simuliert] Automatische Suchen: Zeitplan-Hinweis und „Letzter automatischer Lauf“ (Zeit Berlin, Ergebnis, Fehler)', { skip }, async t => {
   const s = await session(t, { searches: [sample()] });
   await s.openAuto();
-  assert.match(await s.page.innerText('#auto-sub'), /2× täglich, ca\. 6 und 16 Uhr\s+Sommerzeit 7 und 17 Uhr · Start bis zu 1 Std\. später/);
+  assert.match(await s.page.innerText('#auto-sub'), /Mo–Fr ca\. 6 und 16 Uhr · Sa 16 Uhr · So keine Suche\s+Sommerzeit je 1 Std\. später · Start bis zu 1 Std\. später/);
   assert.match(await s.page.innerText('#auto-sub'), /⏳\s*Noch kein automatischer Lauf/);
   assert.doesNotMatch(await s.page.innerText('#auto-sub'), /von 3/);
   assert.doesNotMatch(await s.page.innerText('#auto-sub'), /erst nach Freigabe/);

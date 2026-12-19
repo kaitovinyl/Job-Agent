@@ -114,16 +114,22 @@ test('[simuliert] Notify: auf der echten Seite (Production) zeigt der Link auf d
   }
 });
 
-test('[lokal] Zeitplan (vercel.json): zwei Läufe täglich auf /api/notify, je höchstens 1× pro Tag (Hobby-Tarif)', () => {
+test('[lokal] Zeitplan (vercel.json): Mo–Fr 5 und 15 Uhr UTC, Sa nur 15 Uhr, So nichts; je Job höchstens 1× pro Tag (Hobby-Tarif)', () => {
   const cfg = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'vercel.json'), 'utf8'));
   assert.equal(cfg.crons.length, 2);
+  const days = d => d === '*' ? [0, 1, 2, 3, 4, 5, 6] : d.split(',').flatMap(p => { const [a, b = a] = p.split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); });
+  const runs = {};   // Wochentag (0 = So) -> Stunden UTC
   for (const c of cfg.crons) {
     assert.equal(c.path, '/api/notify');
     const [min, hour, dom, mon, dow] = c.schedule.split(' ');
     assert.ok(/^\d+$/.test(min) && /^\d+$/.test(hour), `genau eine feste Uhrzeit: ${c.schedule}`);
-    assert.deepEqual([dom, mon, dow], ['*', '*', '*']);
+    assert.deepEqual([dom, mon], ['*', '*']);
+    assert.match(dow, /^(\*|[0-6](-[0-6])?(,[0-6](-[0-6])?)*)$/, `Wochentage nur als Zahlen 0–6: ${c.schedule}`);
+    for (const d of days(dow)) (runs[d] ||= []).push(Number(hour));
   }
-  assert.notEqual(cfg.crons[0].schedule, cfg.crons[1].schedule);
+  for (const d of Object.keys(runs)) runs[d].sort((a, b) => a - b);
+  // 5/15 Uhr UTC = 6/16 Uhr Winterzeit, 7/17 Uhr Sommerzeit (Berlin) – gleicher Kalendertag
+  assert.deepEqual(runs, { 1: [5, 15], 2: [5, 15], 3: [5, 15], 4: [5, 15], 5: [5, 15], 6: [15] });
 });
 
 test('[simuliert] Notify: Speicher nicht erreichbar -> 503', async () => {

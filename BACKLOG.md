@@ -22,7 +22,7 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 
 ## Knopf „Jetzt prüfen & senden“ (manueller echter Lauf)
 - **Stand:** Am 14.12.26 aus der App entfernt. Es gibt nur noch die „Testsuche“ (prüft, speichert nichts, sendet nichts).
-  Echte Meldungen kommen nur mit den automatischen Läufen (ca. 6 und 16 Uhr).
+  Echte Meldungen kommen nur mit den automatischen Läufen (Mo–Fr ca. 6 und 16 Uhr, Sa 16 Uhr, So keine).
 - **Wiederaufnahme, falls gewünscht:** Knopf, der sofort einen echten Lauf startet (speichert Funde, sendet Telegram).
   Die Schnittstelle dafür (`/api/notify` ohne Probelauf) besteht weiterhin; nur der Knopf fehlt.
   Früherer Code: Git-Historie vor Commit `623ba86`.

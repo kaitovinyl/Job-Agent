@@ -2103,8 +2103,8 @@ function renderAutoList() {
   $id('auto-count').textContent = `${autoSearches.length}/${autoMax}`;
   const last = lastRunInfo(autoLastRun);
   $id('auto-sub').innerHTML = `
-    <div class="auto-info__row"><span aria-hidden="true">🕖</span><div><b>2× täglich</b>, ca. 6 und 16 Uhr
-      <small>Sommerzeit 7 und 17 Uhr · Start bis zu 1 Std. später</small></div></div>
+    <div class="auto-info__row"><span aria-hidden="true">🕖</span><div><b>Mo–Fr</b> ca. 6 und 16 Uhr · <b>Sa</b> 16 Uhr · <b>So</b> keine Suche
+      <small>Sommerzeit je 1 Std. später · Start bis zu 1 Std. später</small></div></div>
     <div class="auto-info__row"><span aria-hidden="true">${last.icon}</span><div>${esc(last.text)}</div></div>`;
   $id('auto-list').innerHTML = autoSearches.length === 0
     ? '<p class="auto-item__line">Noch keine. Stell oben eine Suche mit Filtern ein und tippe auf „Als automatische Suche speichern".</p>'

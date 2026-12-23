@@ -1,4 +1,4 @@
-// Darstellung: vier Themen (Dunkel, Graphit, Hell, Papier) + Automatisch.
+// Darstellung: vier Themen (Dunkel, Bernstein, Hell, Papier) + Automatisch.
 // Lokal: Kontrast jeder Textfarbe auf ihren Hintergründen (WCAG AA, 4,5:1).
 // Simuliert: Auswahl im Menü, gespeichert, „Automatisch“ folgt der Handy-Einstellung.
 const test = require('node:test');
@@ -12,7 +12,7 @@ try { ({ chromium } = require('playwright')); } catch { /* nicht installiert */ 
 const skip = chromium ? false : 'Playwright nicht installiert';
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const FILTERS_JS = fs.readFileSync(path.join(__dirname, '..', 'filters.js'));
-const THEMES = ['dunkel', 'graphit', 'hell', 'papier'];
+const THEMES = ['dunkel', 'bernstein', 'hell', 'papier'];
 
 function themeVars(id) {
   const m = HTML.match(new RegExp(`:root(?:, :root)?\\[data-theme="${id}"\\] \\{([^}]*)\\}`));
@@ -114,4 +114,18 @@ test('[lokal] Schalter: kein grelles Aufhellen (filter), nur die leichte Tönung
   const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'));
   assert.doesNotMatch(css, /filter:\s*brightness/, 'kein Aufhellen per filter');
   assert.doesNotMatch(css.replace(/@media \(hover: hover\) \{[^{}]*\{[^}]*\} \}/g, ''), /\.toggle-item[^{,]*:hover/, 'Hover nur bei Geräten mit Maus');
+});
+
+test('[simuliert] Bernstein: kein Blau auf dem Bildschirm, auch nicht bei Emojis; Bedienung bleibt; „Graphit“ wird umgestellt', { skip }, async t => {
+  for (const v of Object.values(themeVars('bernstein'))) assert.match(v, /00$/, v);
+  const { p } = await page(t);
+  await p.evaluate(() => localStorage.setItem('jobagent.theme', 'graphit')); await p.reload();
+  assert.equal(await theme(p), 'bernstein'); assert.equal(await p.evaluate(() => localStorage.getItem('jobagent.theme')), 'bernstein');
+  await p.evaluate(() => { document.getElementById('home-label').textContent = '🚗💶🔵 weiß'; document.getElementById('home-set').hidden = false; });
+  await p.locator('#home-set').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+  const png = (await p.screenshot()).toString('base64');
+  const max = await p.evaluate(async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+    const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; const m = [0, 0, 0]; for (let k = 0; k < d.length; k++) if (k % 4 < 3) m[k % 4] = Math.max(m[k % 4], d[k]); return m; }, png);
+  assert.ok(max[0] > 200 && max[1] > 150, 'Inhalt sichtbar: ' + max); assert.equal(max[2], 0, 'Blauanteil: ' + max[2]);
+  await p.click('#q');
 });

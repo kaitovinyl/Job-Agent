@@ -21,7 +21,7 @@ module.exports = async function handler(req, res) {
       if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
       const uid = await acc().consumeLoginToken(body && body.token);
       const user = uid && await acc().getUser(uid);
-      if (!user) { await alertAdmin('login', req); return res.status(401).json({ error: 'Anmeldelink ungültig, abgelaufen oder schon benutzt. Schick dem Bot erneut /login.' }); }
+      if (!user) { await alertAdmin('login', req); return res.status(401).json({ error: 'Anmeldelink ungültig, abgelaufen oder schon benutzt. Bitte fordere einen neuen an.' }); }
       const session = await acc().createSession(user.uid);
       await notice(user.uid, '🔑 <b>Neue Anmeldung in deinem Job-Agenten</b>\nWarst du das nicht, tippe auf /abmelden – das meldet alle Geräte ab.', req);
       return res.status(200).json({ session, user: publicUser(user) });

@@ -127,7 +127,9 @@ test('[simuliert] Konto: Abgemeldet -> keine Konto-Teile sichtbar, keine Anfrage
   for (const sel of ['#account-bar', '#btn-login', '#btn-login-retry', '#btn-save-auto', '#auto-card', '#funde-card', '#edit-banner', '#save-panel', '#search-card', '#btn-search', '#filter-card', '#results-section'])
     assert.equal(await s.visible(sel), false, sel);
   assert.equal(s.calls.length, 0);
-  assert.match(await s.page.innerText('#login-card'), /privat[\s\S]*\/login/);
+  // Fremde sehen nur einen neutralen Satz: kein Name, kein Zweck, keine Quellen, keine Themen
+  assert.equal((await s.page.innerText('body')).trim(), 'Diese Seite ist privat. Zugang nur mit persönlichem Link.');
+  assert.equal(await s.page.title(), 'Privat'); assert.equal(await s.visible('#theme-menu'), false); assert.equal(await s.visible('.footer'), false);
 });
 
 test('[simuliert] Konto: Login-Link wird erst beim Tippen eingelöst, Sitzung gespeichert, Link aus Adresse entfernt', { skip }, async t => {
@@ -746,7 +748,7 @@ test('[simuliert] Kontomenü: oben rechts in der Kopfzeile, zu Beginn zu; Tippen
   assert.equal(await s.visible('#account-name'), false);
   await s.page.click('#account-bar summary');
   assert.equal(await s.visible('#account-name'), true);
-  assert.match(await s.page.innerText('#account-bar .account-pop'), /Angemeldet als Kai/);
+  assert.match(await s.page.innerText('#account-bar .account-pop'), /Angemeldet als\s+Kai/);
   await s.page.click('.header__title');
   assert.equal(await s.visible('#account-name'), false);
 });
@@ -1344,6 +1346,9 @@ test('[simuliert] Anfahrt nur mit Anmeldung: Abmelden blendet sie aus und lösch
   assert.equal(await s.visible('#home-group'), false); assert.equal(await s.page.locator('.fund__way').count(), 0);
   assert.equal(await s.page.evaluate(() => localStorage.getItem('jobagent.home')), null);
   assert.ok(await s.page.locator('.job-card').count() > 0, 'Treffer bleiben'); assert.equal(auth.length, n, 'keine Abfrage mehr');
+  assert.equal((await s.page.innerText('body')).trim(), 'Diese Seite ist privat. Zugang nur mit persönlichem Link.'); assert.equal(await s.page.title(), 'Privat');
+  await s.page.reload(); await s.page.evaluate(k => localStorage.setItem('jobagent.session', k), SESSION); await s.page.reload(); await s.page.waitForTimeout(400);
+  assert.equal(await s.page.title(), 'Job-Agent');
   assert.match(await s.page.innerText('.footer'), /OSRM[\s\S]*OpenStreetMap-Mitwirkende \(ODbL\)/);
 });
 

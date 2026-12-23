@@ -3,12 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
-  <title>Job-Agent</title>
-  <meta name="description" content="Persönliche Job-Suche für technische Fachkräfte." />
+  <title>Privat</title>   <!-- echter Name erst nach der Anmeldung -->
+  <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#0a0a12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Job-Agent" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" href="/icon.svg" />
@@ -20,7 +19,8 @@
     // Thema vor dem ersten Zeichnen setzen. Gespeicherte Wahl hat Vorrang, sonst Handy-Einstellung.
     (function () {
       var t = null; try { t = localStorage.getItem('jobagent.theme'); } catch (e) {}
-      if (!/^(dunkel|graphit|hell|papier)$/.test(t || '')) t = matchMedia('(prefers-color-scheme: light)').matches ? 'hell' : 'dunkel';
+      if (t === 'graphit') { t = 'bernstein'; try { localStorage.setItem('jobagent.theme', t); } catch (e) {} }   // Nachfolger von Graphit
+      if (!/^(dunkel|bernstein|hell|papier)$/.test(t || '')) t = matchMedia('(prefers-color-scheme: light)').matches ? 'hell' : 'dunkel';
       document.documentElement.dataset.theme = t;
     })();
   </script>
@@ -43,18 +43,21 @@
       --shadow-pop: 0 8px 24px rgba(0,0,0,.5); --shadow-accent: 0 0 24px rgba(91,124,250,.25);
       --font-title: 'Inter', system-ui, sans-serif;
     }
-    :root[data-theme="graphit"] {
+    /* Bernstein: für abends. Jede Farbe hat den Blauwert 00; die Ebene darüber nimmt auch Emojis das Blau. */
+    :root[data-theme="bernstein"] {
       color-scheme: dark;
-      --bg-base: #141413;  --bg-surface: #1a1a19;  --bg-card: #1f1f1d;  --bg-input: #282826;  --bg-hover: #2e2e2b;
-      --border: #363633;   --border-strong: #4a4a46; --border-focus: #3fb8a6;
-      --accent: #2fa392;   --accent-hover: #3bb8a6; --accent-text: #6fd6c6; --on-accent: #0b1f1c;
-      --accent-dim: rgba(47,163,146,.16);
-      --text-primary: #eceae4; --text-secondary: #bdb9ae; --text-muted: #949085;
-      --ok: #7fd99b; --amber: #e9b965; --red: #f08a7e; --violet: #c9b3f5; --sky: #8fd0ea; --indigo: #b3bcf0;
+      --bg-base: #120c00;  --bg-surface: #181000;  --bg-card: #1e1400;  --bg-input: #281b00;  --bg-hover: #322200;
+      --border: #3d2b00;   --border-strong: #5a4000; --border-focus: #d99000;
+      --accent: #cf8a00;   --accent-hover: #e09800; --accent-text: #ffb300; --on-accent: #1a1000;
+      --accent-dim: rgba(217,144,0,.16);
+      --text-primary: #efb400; --text-secondary: #cf9a00; --text-muted: #b08200;
+      --ok: #9cc800; --amber: #ff9d00; --red: #ff6e00; --violet: #e88f00; --sky: #c8b400; --indigo: #d8a400;
       --shadow-sm: 0 1px 3px rgba(0,0,0,.4); --shadow-md: 0 4px 14px rgba(0,0,0,.4);
       --shadow-pop: 0 8px 24px rgba(0,0,0,.5); --shadow-accent: none;
       --font-title: 'Inter', system-ui, sans-serif;
     }
+    :root[data-theme="bernstein"] body::after { content: ''; position: fixed; inset: 0; z-index: 9999; pointer-events: none;
+      background: #ffff00; mix-blend-mode: multiply; }
     :root[data-theme="hell"] {
       color-scheme: light;
       --bg-base: #eef1f6;  --bg-surface: #f6f8fb;  --bg-card: #ffffff;  --bg-input: #f3f5f9;  --bg-hover: #e8ecf3;
@@ -125,11 +128,14 @@
       background: linear-gradient(135deg, var(--sw-bg) 50%, var(--sw-ac) 50%); }
     .account-menu summary svg { width: 18px; height: 18px; fill: var(--text-muted); }
     .account-menu[open] summary { border-color: var(--accent); }
-    .account-pop { position: absolute; right: 0; top: 42px; min-width: 200px; padding: var(--space-sm) var(--space-md);
+    .account-pop { position: absolute; right: 0; top: 42px; width: max-content; min-width: 190px; max-width: min(280px, calc(100vw - 32px)); padding: 6px;
       background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md);
-      font-size: .8125rem; color: var(--text-secondary); box-shadow: var(--shadow-pop); }
-    .account-pop strong { color: var(--text-primary); overflow-wrap: anywhere; }
-    .account-pop .link-btn { display: block; margin-top: var(--space-xs); padding: 6px 0; }
+      font-size: .875rem; color: var(--text-primary); box-shadow: var(--shadow-pop); }
+    .account-pop__row { display: grid; gap: 2px; padding: 9px 10px; overflow-wrap: anywhere; }
+    .account-pop__row small { font-size: .75rem; color: var(--text-muted); }
+    .account-pop__row strong { font-weight: 600; }
+    .account-pop button { display: block; width: 100%; padding: 11px 10px; border: solid var(--border); border-width: 1px 0;
+      background: none; color: var(--accent-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
     .header__logo {
       display: inline-flex; align-items: center; gap: var(--space-sm);
       margin-bottom: var(--space-sm);
@@ -653,8 +659,9 @@
     /* Schrift schrumpft nur, wenn große Schrift + schmales Handy sonst nicht in die Spalte passt */
     .auto-item .row-btns button { width: 100%; padding: 8px 2px; font-size: min(.8125rem, 3.6vw); white-space: nowrap; }
 
-    /* Ohne Anmeldung ist nur die Anmeldekarte zu sehen */
-    .locked .search-card:not(#login-card), .locked .filter-card, .locked .results-section { display: none !important; }
+    /* Ohne Anmeldung ist nur die Anmeldekarte zu sehen: kein Name, keine Themen, keine Quellen */
+    .locked { padding-top: var(--space-xl); }
+    .locked .header, .locked .footer, .locked .search-card:not(#login-card), .locked .filter-card, .locked .results-section { display: none !important; }
 
     /* Responsive */
     @media (max-width: 400px) {
@@ -688,9 +695,9 @@
     <details class="account-menu" id="account-bar" hidden>
       <summary aria-label="Konto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z"/></svg></summary>
       <div class="account-pop">
-        <div>Angemeldet als <strong id="account-name"></strong></div>
-        <button class="link-btn" id="btn-logout" type="button">Abmelden</button>
-        <div class="hint" style="max-width: 220px">Alle Geräte abmelden: im Telegram-Bot /abmelden</div>
+        <div class="account-pop__row"><small>Angemeldet als</small><strong id="account-name"></strong></div>
+        <button id="btn-logout" type="button">Abmelden</button>
+        <div class="account-pop__row"><small>Alle Geräte abmelden</small><span>/abmelden im Telegram-Bot</span></div>
       </div>
     </details>
   </header>
@@ -2127,7 +2134,7 @@ const SESSION_KEY = 'jobagent.session';
 const THEMES = [
   { id: 'auto',    name: 'Automatisch', bg: 'linear-gradient(135deg,#0d0f15 50%,#eef1f6 50%)' },
   { id: 'dunkel',  name: 'Dunkel',  bg: '#0d0f15', ac: '#5b7cfa', meta: '#0d0f15' },
-  { id: 'graphit', name: 'Graphit', bg: '#1f1f1d', ac: '#2fa392', meta: '#141413' },
+  { id: 'bernstein', name: 'Bernstein', bg: '#1e1400', ac: '#cf8a00', meta: '#120c00' },
   { id: 'hell',    name: 'Hell',    bg: '#ffffff', ac: '#3456d8', meta: '#eef1f6' },
   { id: 'papier',  name: 'Papier',  bg: '#faf7ef', ac: '#2b4c7e', meta: '#ece5d6' },
 ];
@@ -2184,8 +2191,8 @@ async function apiCall(path, { method = 'GET', body, auth = true } = {}) {
 // Anmeldekarte: 'none' = Hinweis auf den Bot, 'link' = Anmeldelink geöffnet, 'offline' = Prüfung nicht möglich
 function showLogin(mode) {
   $id('login-card').hidden = false;
-  $id('login-text').textContent = { none: 'Diese Seite ist privat. Zum Anmelden schick deinem Job-Agent-Bot in Telegram /login und öffne den Link, den er dir antwortet.',
-    link: 'Willkommen! Tippe auf „Anmelden“, um den Job-Agenten zu nutzen.', check: 'Anmeldung wird geprüft …',
+  $id('login-text').textContent = { none: 'Diese Seite ist privat. Zugang nur mit persönlichem Link.',
+    link: 'Tippe auf „Anmelden“, um fortzufahren.', check: 'Anmeldung wird geprüft …',
     offline: 'Die Anmeldung konnte gerade nicht geprüft werden. Du bleibst angemeldet, bitte versuche es gleich noch einmal.' }[mode];
   $id('btn-login').hidden = mode !== 'link'; $id('btn-login-retry').hidden = mode !== 'offline';
 }
@@ -2193,6 +2200,7 @@ function showLogin(mode) {
 function renderAccount() {
   const on = !!account;
   $id('app').classList.toggle('locked', !on);
+  document.title = on ? 'Job-Agent' : 'Privat';
   if (on) $id('login-card').hidden = true; else showLogin('none');
   $id('account-bar').hidden = !on;
   syncSaveBtn();

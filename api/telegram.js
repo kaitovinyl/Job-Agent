@@ -1,13 +1,13 @@
 // Telegram-Webhook: Telegram ruft diese Adresse bei jeder Nachricht an den Bot auf.
 // Prüfung: Header "X-Telegram-Bot-Api-Secret-Token" muss TELEGRAM_WEBHOOK_SECRET entsprechen.
-// Befehle: /start [Einladung], /login, /einladen (nur Admin), /hilfe
+// Befehle: /start [Einladung], /login, /abmelden, /hilfe; nur Admin: /einladen, /personen, /entfernen_<Kennung>, /alle_abmelden
 const { getRedis, getTelegram, getEnv } = require('./_lib/deps');
 const { accounts, safeEqual, baseUrl, MAX_USERS } = require('./_lib/accounts');
 const { alertAdmin, notice } = require('./_lib/guard');
 const { escapeHtml } = require('./_lib/telegram');
 
-const HELP = 'Befehle:\n/login – Anmeldelink für die App (10 Minuten gültig, einmal nutzbar)\n/hilfe – diese Hilfe';
-const HELP_ADMIN = HELP + '\n/einladen – Einladungslink für eine weitere Person (7 Tage gültig, einmal nutzbar)';
+const HELP = 'Befehle:\n/login – Anmeldelink für die App (10 Minuten gültig, einmal nutzbar)\n/abmelden – dich auf allen Geräten abmelden\n/hilfe – diese Hilfe';
+const HELP_ADMIN = HELP + '\n/einladen – Einladungslink für eine weitere Person (7 Tage gültig, einmal nutzbar)\n/personen – wer Zugriff hat, Personen entfernen\n/alle_abmelden – alle Personen auf allen Geräten abmelden';
 
 module.exports = async function handler(req, res) {
   const env = getEnv();
@@ -67,6 +67,32 @@ async function handleMessage(msg, env, appUrl) {
     const token = await acc.createLoginToken(uid);
     const link = `${appUrl}/?login=${token}`;
     return reply(`Dein Anmeldelink (10 Minuten gültig, einmal nutzbar):\n${escapeHtml(link)}\n\nÖffne ihn und tippe dort auf „Anmelden".`);
+  }
+
+  if (cmd === '/abmelden') {
+    await acc.logoutAll(uid);
+    return reply('Erledigt: Du bist auf allen Geräten abgemeldet. Offene Anmeldelinks gelten nicht mehr.\nDeine Suchen und Funde bleiben, die automatische Suche läuft weiter.\n\nNeu anmelden: /login');
+  }
+
+  // Verwaltung: nur Admin. Entfernen löscht Daten und braucht deshalb eine Bestätigung (…_ja)
+  const rm = /^\/entfernen_(\d{1,20})(_ja)?$/.exec(cmd);
+  if (cmd === '/personen' || cmd === '/alle_abmelden' || rm) {
+    if (!user.isAdmin) return reply('Das kann nur der Admin.');
+    if (cmd === '/alle_abmelden') {
+      const all = await acc.listUsers();
+      for (const p of all) await acc.logoutAll(p.uid);
+      return reply(`Erledigt: ${all.length === 1 ? '1 Person ist' : all.length + ' Personen sind'} auf allen Geräten abgemeldet, auch du. Suchen und Funde bleiben.\n\nNeu anmelden: /login`);
+    }
+    if (cmd === '/personen') {
+      const all = await acc.listUsers();
+      return reply(`<b>Zugriff haben ${all.length} von höchstens ${MAX_USERS}:</b>\n\n` + all.map(p => `👤 ${escapeHtml(p.name)}${p.isAdmin ? ' (Admin)' : ''} · seit ${new Date(p.createdAt).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' })}${p.uid === uid ? '' : `\nEntfernen: /entfernen_${p.uid}`}`).join('\n\n'));
+    }
+    if (rm[1] === uid) return reply('Dich selbst kannst du nicht entfernen.');
+    const p = await acc.getUser(rm[1]);
+    if (!p) return reply('Diese Person hat keinen Zugriff (mehr). Übersicht: /personen');
+    if (!rm[2]) return reply(`<b>${escapeHtml(p.name)}</b> wirklich entfernen?\nDer Zugriff endet sofort, Suchen, Funde und Abfahrtsort dieser Person werden endgültig gelöscht.\n\nJa, entfernen: /entfernen_${p.uid}_ja`);
+    await acc.removeUser(p.uid);
+    return reply(`Erledigt: ${escapeHtml(p.name)} hat keinen Zugriff mehr, die Daten sind gelöscht. Zurück geht es nur mit einer neuen Einladung.`);
   }
 
   if (cmd === '/einladen') {

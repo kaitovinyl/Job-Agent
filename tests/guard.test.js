@@ -75,3 +75,57 @@ test('[simuliert] Meldung: Unbekannte im Bot (Name entschärft, je Person einmal
   const r = await call('auth', { method: 'POST', query: { action: 'login' }, body: { token: await accounts(w.redis).createLoginToken('4004') } });
   assert.equal(r.code, 200); assert.equal(w.sent.length, 1); assert.equal(w.sent[0].to, '4004'); assert.match(w.sent[0].text, /Neue Anmeldung/);
 });
+
+const me = async s => (await call('auth', { query: { action: 'me' }, headers: { authorization: 'Bearer ' + s } })).code;
+async function two() {
+  const w = world(), a = accounts(w.redis); await a.createUser(ADMIN, 'Kai', true); await a.createUser('2002', 'Eva <x>', false);
+  w.a = a; w.s = [await a.createSession(ADMIN), await a.createSession(ADMIN), await a.createSession('2002')];
+  w.codes = async () => Promise.all(w.s.map(me)); w.last = () => w.sent.at(-1).text; return w;
+}
+test('[simuliert] /abmelden: alle eigenen Geräte und offene Anmeldelinks, andere Personen und Daten bleiben; neu anmelden geht', async () => {
+  const w = await two(); await w.redis.cmd('SET', 'searches:2002', '[]');
+  const link = await w.a.createLoginToken('2002'), other = await w.a.createSession('2002');
+  await tg('2002', '/abmelden');
+  assert.deepEqual(await w.codes(), [200, 200, 401]); assert.equal(await me(other), 401);
+  assert.equal(await w.a.consumeLoginToken(link), null, 'alter Link gilt nicht mehr');
+  assert.ok(w.redis.data.has('searches:2002')); assert.ok(await w.a.getUser('2002'));
+  assert.equal(await me(await w.a.createSession(await w.a.consumeLoginToken(await w.a.createLoginToken('2002')))), 200);
+});
+
+test('[simuliert] Bestehende Anmeldungen von vor der Umstellung gelten weiter, bis man sich überall abmeldet', async () => {
+  const w = world(), { sha256 } = require('../api/_lib/accounts'), a = accounts(w.redis);
+  await w.redis.cmd('SET', `user:${ADMIN}`, JSON.stringify({ uid: ADMIN, name: 'Kai', isAdmin: true, createdAt: '2026-12-01T00:00:00Z' })); await w.redis.cmd('SADD', 'users', ADMIN);
+  await w.redis.cmd('SET', `session:${sha256('alt'.repeat(10))}`, ADMIN);
+  assert.equal(await me('alt'.repeat(10)), 200); const neu = await a.createSession(ADMIN); assert.equal(await me(neu), 200);
+  await tg(ADMIN, '/abmelden'); assert.equal(await me('alt'.repeat(10)), 401); assert.equal(await me(neu), 401);
+});
+
+test('[simuliert] Verwaltung: /personen, Entfernen erst nach Bestätigung, sperrt sofort und löscht nur die Daten dieser Person', async () => {
+  const w = await two(), id = 'a'.repeat(16), r = w.redis;
+  for (const u of [ADMIN, '2002']) {
+    await r.cmd('SET', `searches:${u}`, JSON.stringify([{ id }])); await r.cmd('HSET', `funde:${u}`, 'X', '{}'); await r.cmd('ZADD', `fundidx:${u}`, '1', 'X');
+    for (const k of ['home', 'lastrun', 'rl:notify']) await r.cmd('SET', `${k}:${u}`, '1');
+    await r.cmd('HSET', `seen:${u}:${id}`, 'X', '1'); await r.cmd('SET', `base:${u}:${id}`, '1');
+  }
+  const keys = u => [...r.data.keys()].filter(k => k.includes(u) && !k.startsWith('alert:')); const adminKeys = keys(ADMIN).length;
+  await tg(ADMIN, '/personen');
+  assert.match(w.last(), /2 von höchstens 5[\s\S]*Kai \(Admin\)[\s\S]*Eva &lt;x&gt;[\s\S]*\/entfernen_2002$/); assert.doesNotMatch(w.last(), new RegExp('entfernen_' + ADMIN));
+  await tg(ADMIN, '/entfernen_2002'); assert.match(w.last(), /wirklich entfernen[\s\S]*\/entfernen_2002_ja/);
+  assert.deepEqual(await w.codes(), [200, 200, 200], 'ohne Bestätigung passiert nichts');
+  await tg(ADMIN, '/entfernen_2002_ja');
+  assert.deepEqual(await w.codes(), [200, 200, 401]); assert.deepEqual(keys('2002'), []); assert.equal(keys(ADMIN).length, adminKeys);
+  assert.deepEqual(await r.cmd('SMEMBERS', 'users'), [ADMIN]);
+  await tg('2002', '/login'); assert.match(w.last(), /nicht registriert/);
+  await w.a.createUser('2002', 'Eva', false); assert.deepEqual(await w.codes(), [200, 200, 401], 'nach neuer Einladung gelten alte Anmeldungen nicht wieder');
+  await tg(ADMIN, `/entfernen_${ADMIN}_ja`); assert.match(w.last(), /Dich selbst/); assert.ok(await w.a.getUser(ADMIN));
+  await tg(ADMIN, '/entfernen_999_ja'); assert.match(w.last(), /keinen Zugriff/);
+});
+
+test('[simuliert] Verwaltung nur für den Admin; /alle_abmelden meldet alle ab, löscht nichts', async () => {
+  const w = await two();
+  for (const c of ['/personen', '/alle_abmelden', `/entfernen_${ADMIN}_ja`, '/entfernen_2002_ja']) { await tg('2002', c); assert.equal(w.last(), 'Das kann nur der Admin.', c); }
+  assert.deepEqual(await w.codes(), [200, 200, 200]);
+  await tg('5005', '/alle_abmelden'); assert.deepEqual(await w.codes(), [200, 200, 200], 'Unbekannte');
+  await tg(ADMIN, '/alle_abmelden'); assert.match(w.last(), /2 Personen/);
+  assert.deepEqual(await w.codes(), [401, 401, 401]); assert.equal((await w.a.listUsers()).length, 2);
+});

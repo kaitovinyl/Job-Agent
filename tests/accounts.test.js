@@ -221,9 +221,9 @@ test('[simuliert] Namen aus Telegram werden für HTML entschärft', async () => 
 test('[simuliert] Login-Link gleichzeitig zweimal eingelöst: nur der Aufruf, der ihn wirklich gelöscht hat, gewinnt', async () => {
   const { accounts } = require('../api/_lib/accounts');
   // Nachstellung eines Wettlaufs: beide lesen noch die uid, aber nur einer löscht (DEL = 1), der andere bekommt DEL = 0
-  const racing = { async cmd() { return null; }, async pipeline() { return ['1001', 0]; } };
+  const racing = { async cmd() { return JSON.stringify({ uid: '1001', name: 'A' }); }, async pipeline() { return ['1001', 0]; } };
   assert.equal(await accounts(racing).consumeLoginToken('a'.repeat(32)), null);
-  const winner = { async cmd() { return null; }, async pipeline() { return ['1001', 1]; } };
+  const winner = { async cmd() { return JSON.stringify({ uid: '1001', name: 'A' }); }, async pipeline() { return ['1001', 1]; } };
   assert.equal(await accounts(winner).consumeLoginToken('a'.repeat(32)), '1001');
 });
 

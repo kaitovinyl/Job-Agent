@@ -101,6 +101,7 @@ function searchStore(redis) {
     const next = arr.filter(s => s.id !== id);
     if (next.length === arr.length) return false;
     await save(uid, next);
+    await redis.cmd('DEL', `seen:${uid}:${id}`, `base:${uid}:${id}`);   // Merkliste dieser Suche nicht liegen lassen
     return true;
   }
   return { list, create, update, remove };

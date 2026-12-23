@@ -6,7 +6,7 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 - Alle Schnittstellen verlangen eine Sitzung (`api/_lib/guard.js`), die App zeigt ohne Anmeldung nur die Anmeldekarte. `api/jobs.js` entfernt (alt, ungenutzt, offen).
 - Telegram an den Admin: Aufruf ohne Anmeldung, falscher Anmeldelink, falsches Geheimwort (je Art höchstens alle 6 Std., nur echte Seite),
   Unbekannte im Bot (je Person 1×/Tag), neue registrierte Person. An die Person selbst: jede neue Anmeldung. Keine IP-Adressen, nur Land.
-- Offen: „Alle Geräte abmelden“ (Sitzungen gelten 90 Tage; falls eine Anmeldung einmal nicht vom Nutzer stammt).
+- Verwaltung im Bot: /abmelden (eigene Geräte), Admin: /personen, /entfernen_<Kennung> (mit Bestätigung, löscht die Daten), /alle_abmelden.
 
 ## Öffis in anderen Städten (statt BVG)
 - **Wunsch 23.12.26:** Falls später außerhalb von Berlin gesucht wird, eine andere Fahrplanauskunft nutzen.

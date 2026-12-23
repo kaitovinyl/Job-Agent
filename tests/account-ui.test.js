@@ -144,6 +144,7 @@ test('[simuliert] Konto: Login-Link wird erst beim Tippen eingelöst, Sitzung ge
   assert.equal(await s.visible('#login-card'), false);
   assert.equal(await s.visible('#account-bar'), true);
   assert.match(await s.page.textContent('#account-name'), /Kai/);
+  assert.match(await s.page.textContent('.account-pop'), /\/abmelden/);
   assert.equal(await s.visible('#btn-save-auto'), true);
   assert.ok(s.calls.some(c => c.path === 'searches' && c.method === 'GET'));
 });

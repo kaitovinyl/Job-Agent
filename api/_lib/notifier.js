@@ -6,7 +6,7 @@
 //   base:<uid>:<sid>   Zeitpunkt des Ausgangsstands (Unix-Sek.); fehlt er oder sind die Kriterien neuer -> neuer Ausgangsstand
 //   funde:<uid>        Hash referenznummer -> Fund (JSON); 60 Tage lang
 //   fundidx:<uid>      Sorted Set (Fundzeit -> referenznummer), zum Aufräumen nach 60 Tagen
-const { mapBAJobToLocalFormat, filterJobs, fundDetails, professionMismatch } = require('../../filters.js');   // dieselbe Datei wie in der App
+const { mapBAJobToLocalFormat, filterJobs, fundDetails, professionMismatch, commuteNear } = require('../../filters.js');   // dieselbe Datei wie in der App
 const { escapeHtml } = require('./telegram');
 const { DAYS, detailInfo } = require('./ba');
 
@@ -16,6 +16,7 @@ const FUND_TTL = 60 * DAY;
 const MAX_IN_MESSAGE = 10;
 const MAX_DETAILS = 40;          // Anzeigentexte je Lauf und Person (je 1 BA-Anfrage); Rest lädt die App auf Antippen
 const DETAIL_PARALLEL = 4;
+const MAX_COMMUTES = 40;         // Anfahrten je Lauf und Person (BVG: höchstens 100 Anfragen pro Minute)
 const HIGHLIGHT_MIN = 2;          // mindestens 2 von 3 Kriterien (Test, ggf. nachjustieren)
 const TZ = 'Europe/Berlin';
 
@@ -30,12 +31,14 @@ function wishMatches(words, texts) {
   return (words || []).filter(w => w && new RegExp(`(^|[^\\p{L}\\p{N}])${escRe(w)}`, 'iu').test(hay));
 }
 
-// Highlights: neu (heute/gestern erstveröffentlicht), nah (inneres Drittel des Umkreises), Wunschwort (Titel/Beruf)
-function highlightsFor(raw, search, today) {
+// Highlights: neu (heute/gestern erstveröffentlicht), nah (inneres Drittel des Umkreises), Wunschwort (Titel/Beruf).
+// Ist die Anfahrt vom Abfahrtsort bekannt, tritt „kurze Anfahrt“ an die Stelle von „nah“ – sonst zählte Nähe doppelt.
+function highlightsFor(raw, search, today, commute = null) {
   const h = [];
   const pub = typeof raw.datumErsteVeroeffentlichung === 'string' ? raw.datumErsteVeroeffentlichung.slice(0, 10) : '';
   if (pub && pub >= addDays(today, -1)) h.push('neu');
-  if (typeof raw.entfernung === 'number' && raw.entfernung <= search.radius / 3) h.push('nah');
+  if (commute && (commute.pt || commute.car)) { if (commuteNear(commute).any) h.push('anfahrt'); }
+  else if (typeof raw.entfernung === 'number' && raw.entfernung <= search.radius / 3) h.push('nah');
   const words = wishMatches(search.wishWords, [raw.stellenangebotsTitel, raw.hauptberuf]);
   if (words.length) h.push('wunschwort');
   return { list: h, words, isHighlight: h.length >= HIGHLIGHT_MIN };
@@ -57,17 +60,23 @@ function matchSearch(rawJobs, search, now = new Date()) {
   return pairs.filter(p => kept.has(p.job));
 }
 
-const HL_LABEL = { neu: 'neu', nah: 'nah', wunschwort: 'Wunschwort' };
+const HL_LABEL = { neu: 'neu', nah: 'nah', anfahrt: 'kurze Anfahrt', wunschwort: 'Wunschwort' };
+// Sortierung innerhalb der Highlights: je kürzer der Weg, desto weiter oben (unbekannt/nur Ortsmitte ans Ende)
+const commuteMin = c => (c && c.prec !== 'ort' ? (c.pt || c.car || { min: Infinity }).min : Infinity);
+const byCommute = (a, b) => { const x = commuteMin(a.commute), y = commuteMin(b.commute); return x === y ? 0 : x - y; };
+const commuteText = c => (c ? [c.car && `🚗 ${c.car.min} min (${String(c.car.km).replace('.', ',')} km)`, c.pt && `🚇 ${c.pt.min} min`].filter(Boolean).join(' · ') : '');
 
 function buildMessage(search, funde, { appUrl, now, otherNames = {} }) {
-  const sorted = [...funde].sort((a, b) => (b.hl - a.hl) || String(b.publishedAt).localeCompare(String(a.publishedAt)));
+  const sorted = [...funde].sort((a, b) => (b.hl - a.hl) || (a.hl ? byCommute(a, b) : 0) || String(b.publishedAt).localeCompare(String(a.publishedAt)));
   const shown = sorted.slice(0, MAX_IN_MESSAGE);
   const nHl = funde.filter(f => f.hl).length;
   const lines = [`🔔 <b>${escapeHtml(search.name)}</b>: ${funde.length} neue Stelle${funde.length === 1 ? '' : 'n'}` + (nHl ? ` (⭐ ${nHl} Highlight${nHl === 1 ? '' : 's'})` : ''), ''];
   for (const f of shown) {
-    const km = typeof f.distanceKm === 'number' ? ` · ${f.distanceKm} km` : '';
+    const way = commuteText(f.commute);   // mit Anfahrt entfällt die BA-Entfernung (die zählt ab Suchort)
+    const km = !way && typeof f.distanceKm === 'number' ? ` · ${f.distanceKm} km` : '';
     lines.push(`${f.hl ? '⭐ ' : ''}<b><a href="${escapeHtml(f.link)}">${escapeHtml(String(f.title).slice(0, 120))}</a></b>`);
     lines.push(`${escapeHtml(String(f.company).slice(0, 80))} · ${escapeHtml(f.location)}${km}${f.pay ? ` · 💶 ${escapeHtml(tgPay(f.pay))}` : ''}`);
+    if (way) lines.push(`${way}${f.commute.prec === 'strasse' ? '' : ' (Lage ungefähr)'}`);
     const extra = [];
     if (f.highlights.length) extra.push(f.highlights.map(h => HL_LABEL[h]).join(' · ') + (f.wishHits.length ? ` (${escapeHtml(f.wishHits.join(', '))})` : ''));
     if (otherNames[f.refnr]) extra.push(`auch in: ${escapeHtml(otherNames[f.refnr].join(', '))}`);
@@ -110,7 +119,7 @@ function errorStatusMessage(report, now) {
 }
 
 // Ein Lauf für eine Person. dry=true: nichts speichern, nichts senden, nur Bericht.
-async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, statusMessage = false, user, searches, now = new Date(), dry = false, appUrl = '', sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, home = null, fetchCommutes = null, statusMessage = false, user, searches, now = new Date(), dry = false, appUrl = '', sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   const nowSec = Math.floor(now.getTime() / 1000);
   const today = berlinDate(now);
   const report = { uid: user.uid, dry, searches: [], messages: [], errors: [] };
@@ -174,15 +183,23 @@ async function runForUser({ redis, telegram, fetchBA, fetchDetail = null, status
     if (already.has(ref)) continue;
     if (!owner.has(ref)) { owner.set(ref, { search, m }); names.set(ref, []); } else names.get(ref).push(search.name);
   }
+  // Anfahrt vor den Highlights berechnen; ein Ausfall der Routendienste darf den Lauf nie stoppen
+  let ways = new Map();
+  if (home && fetchCommutes) {
+    const targets = [...owner].filter(([, { m }]) => m.job.geo).slice(0, MAX_COMMUTES).map(([ref, { m }]) => ({ ref, ...m.job.geo }));
+    if (targets.length) try { ways = await fetchCommutes(home, targets); } catch { /* dann ohne Anfahrt */ }
+  }
   const funde = [];
   const perSearch = new Map();
   for (const [ref, { search, m }] of owner) {
-    const hl = highlightsFor(m.raw, search, today);
+    const way = ways.get(ref);
+    const commute = way && (way.car || way.pt) ? { ...way, from: `${home.lat},${home.lon}` } : null;
+    const hl = highlightsFor(m.raw, search, today, commute);
     const allIds = [search.id, ...fresh.filter(f => f.search !== search && f.newOnes.some(x => x.raw.referenznummer === ref)).map(f => f.search.id)];
     const f = { refnr: ref, title: m.job.title, company: m.job.company, location: m.job.location,
       distanceKm: typeof m.raw.entfernung === 'number' ? m.raw.entfernung : null, publishedAt: m.job.publishedAt, link: m.job.sourceUrl,
       searchIds: allIds, searchNames: [search.name, ...names.get(ref)], highlights: hl.list, wishHits: hl.words, hl: hl.isHighlight,
-      foundAt: nowSec, day: today, status: 'neu', ...fundDetails(m.raw, m.job.title, today) };
+      foundAt: nowSec, day: today, status: 'neu', ...fundDetails(m.raw, m.job.title, today), geo: m.job.geo, ...(commute ? { commute } : {}) };
     funde.push(f);
     if (!perSearch.has(search.id)) perSearch.set(search.id, { search, list: [] });
     perSearch.get(search.id).list.push(f);

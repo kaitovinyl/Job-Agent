@@ -10,6 +10,25 @@
   // 'unknown' bzw. auf "nicht ausblendend" gesetzt, damit die
   // Filterlogik solche Jobs NIE automatisch versteckt.
   const berlinToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  // Lage der Stelle: { lat, lon, prec }. prec = wie genau die BA den Ort kennt: 'strasse' | 'plz' | 'ort' (nur Ortsmitte)
+  function geoOf(s) {
+    const lok = Array.isArray(s.stellenlokationen) ? s.stellenlokationen[0] : s.stellenlokationen;
+    if (!lok || typeof lok.breite !== 'number' || typeof lok.laenge !== 'number' || !lok.breite || !lok.laenge) return null;
+    const a = lok.adresse || {};
+    return { lat: lok.breite, lon: lok.laenge, prec: a.strasse ? 'strasse' : a.plz ? 'plz' : 'ort' };
+  }
+  function distanceKm(a, b) {   // Luftlinie
+    const r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(h));
+  }
+  // „Kurze Anfahrt“ (Highlight): BVG oder Auto unter der Grenze. Auto strenger, weil ohne Stau und Parkplatzsuche gerechnet.
+  // Kennt die BA nur den Ort (Mitte von Berlin), ist die Zeit Zufall → zählt nicht.
+  const NEAR_PT_MIN = 35, NEAR_CAR_MIN = 15;
+  function commuteNear(c) {
+    const ok = !!c && c.prec !== 'ort';
+    const pt = ok && !!c.pt && c.pt.min <= NEAR_PT_MIN, car = ok && !!c.car && c.car.min <= NEAR_CAR_MIN;
+    return { pt, car, any: pt || car };
+  }
   function mapBAJobToLocalFormat(s, index) {
     const lok         = Array.isArray(s.stellenlokationen) ? s.stellenlokationen[0] : s.stellenlokationen;
     const ort         = (lok && lok.adresse && lok.adresse.ort) || (lok && lok.ort) || 'Ort unbekannt';
@@ -31,6 +50,7 @@
       company: s.firma || 'Arbeitgeber unbekannt',
       location: ort,
       distanceKm: entfernung,
+      geo: geoOf(s),           // für die Anfahrt
       publishedAt: s.datumErsteVeroeffentlichung || 'unbekannt',
       source: 'Bundesagentur für Arbeit',
       sourceUrl: link,
@@ -447,7 +467,7 @@
     return out.filter((x, i, a) => !a.slice(0, i).some(y => x.start < y.end && y.start < x.end));   // keine Überlappung
   }
 
-  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts, descRows, descKey: t => String(t || '').replace(BULLET, '').trim(), descKeywords, ageDays, baDaysFor, AGE_OPTIONS };
+  const api = { mapBAJobToLocalFormat, filterJobs, excludeHit, excludeMatches, parseWords, fundDetails, professionMismatch, structureDesc, descFacts, descRows, descKey: t => String(t || '').replace(BULLET, '').trim(), descKeywords, ageDays, baDaysFor, AGE_OPTIONS, geoOf, distanceKm, commuteNear, NEAR_PT_MIN, NEAR_CAR_MIN };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.JobFilters = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1264,3 +1264,45 @@ test('[simuliert] Auf-/Zuklappen ohne Springen: Zuklappen gleitet weich (kein ha
   await s.page.click('#funde-card > summary'); await s.page.waitForTimeout(400);
   assert.equal(await top('#funde-card > summary'), fAfter, 'Funde aufklappen: Kopfzeile bleibt stehen');
 });
+
+test('[simuliert] Anfahrt: Abfahrtsort suchen/antippen/merken, Zeiten auf Treffern und Funden, kurze grün, BA-km entfällt, Entfernen', { skip }, async t => {
+  const geo = { lat: 52.45, lon: 13.3, prec: 'strasse' };
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'W-1', distanceKm: 77, geo }, { ...FUNDE[0], refnr: 'W-2', distanceKm: 88, geo: { ...geo, prec: 'plz' },
+    commute: { from: '52.5219,13.4132', car: { min: 19, km: 7.5 }, pt: { min: 50 }, prec: 'plz' } }, { ...FUNDE[0], refnr: 'W-3', distanceKm: 99 }] });
+  const calls = []; let saved = null;
+  const place = { label: '10178 Berlin, <b>Alexanderplatz</b> 1', lat: 52.5219, lon: 13.4132 };
+  await s.page.route('**/api/anfahrt*', r => {
+    const q = r.request(), u = new URL(q.url()), body = q.postData() ? JSON.parse(q.postData()) : null; calls.push({ m: q.method(), q: u.searchParams.get('q'), body });
+    const ok = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+    if (u.searchParams.has('q')) return ok({ places: [place] });
+    if (q.method() === 'POST') return ok({ commutes: Object.fromEntries(body.to.map(x => [x.ref, { car: { min: 22, km: 14.2 }, pt: { min: 31 }, prec: x.prec }])) });
+    if (q.method() === 'PUT') saved = body; if (q.method() === 'DELETE') saved = null;
+    return ok({ home: saved });
+  });
+  await s.page.setViewportSize({ width: 320, height: 800 });
+  await s.page.evaluate(() => { document.getElementById('funde-card').open = true; });
+  assert.equal(await s.page.locator('.fund__way').count(), 0, 'ohne Abfahrtsort keine Anfahrt');
+  await s.page.fill('#home-q', 'Alexanderplatz 1'); await s.page.press('#home-q', 'Enter');
+  await s.page.click('#home-list button'); await s.page.waitForTimeout(300);
+  assert.deepEqual(saved, place); assert.equal(await s.page.innerText('#home-label'), place.label, 'Text entschärft');
+  assert.equal(await s.visible('#home-edit'), false);
+  const card = ref => s.page.locator(`.fund[data-ref="${ref}"]`);
+  await card('W-1').scrollIntoViewIfNeeded(); await s.page.waitForTimeout(500);
+  assert.equal(await card('W-1').locator('.fund__way').innerText().then(x => x.replace(/\s+/g, ' ')), '🚗 22 min · 14,2 km 🚇 BVG 31 min kurze Anfahrt');
+  assert.deepEqual(await card('W-1').locator('.fund__way .chip--ok').allInnerTexts(), ['🚇 BVG 31 min', 'kurze Anfahrt']);
+  assert.doesNotMatch(await card('W-1').innerText(), /77 km/);
+  assert.match(await card('W-2').innerText(), /19 min · 7,5 km[\s\S]*Lage ungefähr/);
+  assert.equal(calls.some(c => c.body && c.body.to && c.body.to.some(x => x.ref === 'W-2')), false, 'schon berechnete nicht erneut abfragen');
+  assert.match(await card('W-3').innerText(), /99 km/, 'ohne Lage: BA-Entfernung bleibt');
+  // manuelle Suche
+  await s.page.fill('#q', 'Mechaniker'); await s.page.fill('#loc', 'Berlin'); await s.page.click('#btn-search'); await s.page.waitForTimeout(1200);
+  const first = s.page.locator('.job-card').first(); await first.scrollIntoViewIfNeeded(); await s.page.waitForTimeout(500);
+  assert.match(await first.innerText(), /🚗 22 min · 14,2 km/);
+  assert.ok(await s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'passt bei 320 px');
+  // nach Neuladen noch da; Entfernen räumt auf
+  await s.page.reload(); await s.page.waitForTimeout(500);
+  assert.equal(await s.page.innerText('#home-label'), place.label);
+  await s.page.click('#home-clear'); await s.page.waitForTimeout(300);
+  assert.equal(saved, null); assert.equal(await s.page.locator('.fund__way').count(), 0);
+  assert.equal(await s.page.evaluate(() => localStorage.getItem('jobagent.home')), null);
+});

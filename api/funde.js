@@ -77,7 +77,7 @@ module.exports = async function handler(req, res) {
       const f = setStatus({ refnr: ref, title: job.title, company: job.company, location: job.location,
         distanceKm: Number.isFinite(km) && km >= 0 && km <= 1000 ? Math.round(km) : null, publishedAt: job.publishedAt, link: job.sourceUrl,
         searchIds: [], searchNames: ['Manuelle Suche'], highlights: [], wishHits: [], hl: false, manual: true,
-        foundAt: now, day: today, ...fundDetails(d, job.title, today), ...detailInfo(d) }, body.status, now);
+        foundAt: now, day: today, ...fundDetails(d, job.title, today), ...detailInfo(d), geo: job.geo }, body.status, now);
       await redis.pipeline([['HSET', key, ref, JSON.stringify(f)], ['ZADD', `fundidx:${user.uid}`, String(now), ref]]);
       return res.status(200).json({ fund: f });
     }

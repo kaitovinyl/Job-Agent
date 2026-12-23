@@ -8,13 +8,14 @@ const { accounts, bearer, baseUrl, safeEqual } = require('./_lib/accounts');
 const { searchStore } = require('./_lib/searches');
 const { fetchAllForSearch, fetchDetail } = require('./_lib/ba');
 const { runForUser } = require('./_lib/notifier');
+const { commutes, getHome } = require('./_lib/anfahrt');
 
 const USER_COOLDOWN = 60;     // Sekunden zwischen zwei Läufen aus der App
 const LOCK_TTL = 290;         // ein Zeitplan-Lauf gleichzeitig (Funktion läuft max. 300 s)
 
-let fetchBAOverride = null, fetchDetailOverride = null;
+let fetchBAOverride = null, fetchDetailOverride = null, commuteOverride = null;
 // Tests: BA-Suche ersetzen; Detailabfrage nur, wenn ausdrücklich mitgegeben (sonst kein Netzzugriff)
-function setFetchBAForTests(f, detail = null) { fetchBAOverride = f; fetchDetailOverride = detail; }
+function setFetchBAForTests(f, detail = null, ways = null) { fetchBAOverride = f; fetchDetailOverride = detail; commuteOverride = ways; }
 
 // „Letzter automatischer Lauf“ je Person (zeigt die App an; ohne neue Stellen gibt es sonst kein Lebenszeichen)
 const LASTRUN_TTL = 14 * 24 * 3600;
@@ -30,6 +31,7 @@ module.exports = async function handler(req, res) {
   const token = bearer(req);
   const fetchBA = fetchBAOverride || (s => fetchAllForSearch(s));
   const fetchDet = fetchBAOverride ? fetchDetailOverride : (ref => fetchDetail(ref));
+  const fetchCommutes = fetchBAOverride ? commuteOverride : commutes;
   // Link in den Nachrichten: feste Adresse der echten Seite (Vercel setzt VERCEL_PROJECT_PRODUCTION_URL selbst),
   // sonst die aufgerufene Adresse (Vorschau)
   const prodHost = env.VERCEL_ENV === 'production' && env.VERCEL_PROJECT_PRODUCTION_URL;
@@ -53,7 +55,7 @@ module.exports = async function handler(req, res) {
         try {
           const user = await acc.getUser(uid);
           if (!user) continue;
-          const r = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, statusMessage: true, user, searches: await store.list(uid), dry, appUrl });
+          const r = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, home: await getHome(redis, uid), fetchCommutes, statusMessage: true, user, searches: await store.list(uid), dry, appUrl });
           results.push({ uid, found: r.found, highlights: r.highlights, sent: r.sent, errors: r.errors, searches: r.searches });
           if (!dry) await saveLastRun(redis, uid, { found: r.found || 0, errors: (r.errors || []).length });
         } catch (e) {
@@ -73,7 +75,7 @@ module.exports = async function handler(req, res) {
       return res.status(429).json({ error: 'Bitte eine Minute warten, dann erneut prüfen.' });
     }
     const telegram = dry ? null : getTelegram();
-    const report = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, user, searches: await store.list(user.uid), dry, appUrl });
+    const report = await runForUser({ redis, telegram, fetchBA, fetchDetail: fetchDet, home: await getHome(redis, user.uid), fetchCommutes, user, searches: await store.list(user.uid), dry, appUrl });
     return res.status(200).json(report);
   } catch (err) {
     console.error('Benachrichtigung-Fehler:', err && err.message);

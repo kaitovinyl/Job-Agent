@@ -18,7 +18,7 @@ test('[lokal] Gemeinsame Filterdatei: Mapping der BA-Stellen unverändert (Finge
   // Neue Felder „profession“/„details“ (Beruf laut BA, für Ausschlusswörter) kam später dazu: für den Vergleich mit dem
   // alten Fingerabdruck herausnehmen, separat prüfen. Alle anderen Felder müssen unverändert sein.
   const ba = jobs.filter(j => j.fromBA);
-  assert.equal(digest(JSON.stringify(ba.map(({ profession, details, ...rest }) => rest))), golden.mapping);
+  assert.equal(digest(JSON.stringify(ba.map(({ profession, details, geo, ...rest }) => rest))), golden.mapping);
   assert.ok(ba.every(j => typeof j.profession === 'string'));
   // „details“ (Lohn, Vertrag, Arbeitszeit, Eintritt für die Karten) ebenfalls später ergänzt
   assert.ok(ba.every(j => j.details && 'pay' in j.details && typeof j.details.contract === 'string'));

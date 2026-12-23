@@ -158,3 +158,12 @@ test('[live] Anzeigentext: /api/ba-detail liefert Text + Kennzeichen zu einer ec
   assert.equal(typeof j.temp, 'boolean'); assert.equal(typeof j.agency, 'boolean');
   assert.equal((await fetch(`${BASE}/api/ba-detail?ref=${encodeURIComponent('<x>')}`)).status, 400);
 });
+
+test('[live] Anfahrt: BVG-Auskunft und OSRM liefern Adresse, BVG-Zeit, Auto-Zeit und km', async t => {
+  const { findPlaces, commutes } = require('../api/_lib/anfahrt');
+  let p, r;
+  try { p = await findPlaces('Alexanderplatz'); r = (await commutes({ lat: 52.5219, lon: 13.4132 }, [{ ref: 'A', lat: 52.4504, lon: 13.3, prec: 'strasse' }])).get('A'); }
+  catch (e) { return t.skip('Routendienste nicht erreichbar: ' + e.message); }
+  assert.match(p[0].label, /Alexanderplatz/);
+  assert.ok(r.pt && r.pt.min > 15 && r.pt.min < 90, JSON.stringify(r)); assert.ok(r.car && r.car.min > 8 && r.car.min < 60 && r.car.km > 8 && r.car.km < 30, JSON.stringify(r));
+});

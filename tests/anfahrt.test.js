@@ -80,13 +80,18 @@ test('[simuliert] /api/anfahrt: Ortssuche, Berechnung, Prüfung der Eingaben, Sp
   await acc.createUser('1', 'A', true); await acc.createUser('2', 'B', false);
   const a = await acc.createSession('1'), b = await acc.createSession('2');
   handler.setFetchForTests(net().f);
-  assert.deepEqual((await call({ query: { q: 'Turmstr' } })).body.places.map(p => p.label), ['10551 Berlin, Turmstr. 10', 'S+U Alexanderplatz']);
-  assert.equal((await call({ query: { q: 'x' } })).code, 400);
-  handler.setFetchForTests(net({ bvg: 'aus' }).f); assert.equal((await call({ query: { q: 'Turmstr' } })).code, 502);
+  // ohne Anmeldung nichts, und kein Dienst wird gefragt
+  const n0 = net(); handler.setFetchForTests(n0.f);
+  for (const x of [{ query: { q: 'Turmstr' } }, { method: 'POST', body: { from: HOME, to: [T('A')] } }, { session: 'x'.repeat(64), query: { q: 'Turmstr' } }]) assert.equal((await call(x)).code, 401);
+  assert.equal(n0.urls.length, 0);
   handler.setFetchForTests(net().f);
-  assert.equal((await call({ method: 'POST', body: { from: HOME, to: [T('A')] } })).body.commutes.A.car.min, 22);
+  assert.deepEqual((await call({ session: a, query: { q: 'Turmstr' } })).body.places.map(p => p.label), ['10551 Berlin, Turmstr. 10', 'S+U Alexanderplatz']);
+  assert.equal((await call({ session: a, query: { q: 'x' } })).code, 400);
+  handler.setFetchForTests(net({ bvg: 'aus' }).f); assert.equal((await call({ session: a, query: { q: 'Turmstr' } })).code, 502);
+  handler.setFetchForTests(net().f);
+  assert.equal((await call({ method: 'POST', session: a, body: { from: HOME, to: [T('A')] } })).body.commutes.A.car.min, 22);
   for (const bad of [null, {}, { from: HOME, to: [] }, { from: { lat: '52', lon: 13 }, to: [T('A')] }, { from: HOME, to: [T('A', { lat: 1 })] },
-    { from: HOME, to: Array.from({ length: 11 }, (_, i) => T('R' + i)) }]) assert.equal((await call({ method: 'POST', body: bad })).code, 400);
+    { from: HOME, to: Array.from({ length: 11 }, (_, i) => T('R' + i)) }]) assert.equal((await call({ method: 'POST', session: a, body: bad })).code, 400);
   assert.equal((await call()).code, 401); assert.equal((await call({ method: 'PUT', body: { label: 'X', ...HOME } })).code, 401);
   assert.equal((await call({ method: 'PUT', session: a, body: { label: 'Zuhause', ...HOME } })).code, 200);
   assert.deepEqual((await call({ session: a })).body.home, { label: 'Zuhause', ...HOME });
@@ -125,4 +130,19 @@ test('[simuliert] Automatischer Lauf: Anfahrt in Fund und Nachricht, kürzester 
   const x = await run(async () => { throw new Error('aus'); });
   assert.equal(Object.keys(x.funde).length, 3); assert.equal(x.funde.KURZ.commute, undefined); assert.match(x.text, /· 20 km/);
   let asked = false; await run(async () => { asked = true; return new Map(); }, null); assert.equal(asked, false, 'ohne Abfahrtsort keine Abfrage');
+});
+
+test('[simuliert] Öffi-Limit (429): einmal gemeinsam warten statt sofort nachfragen; bleibt es dabei, Rest auslassen', async () => {
+  const targets = Array.from({ length: 9 }, (_, i) => T('L' + i));
+  const run = async (blockedCalls, retryAfter) => {
+    const base = net().f, waits = []; let pt = 0;
+    const f = async (u, o) => u.includes('/journeys') && ++pt <= blockedCalls ? { ok: false, status: 429, headers: new Headers(retryAfter ? { 'retry-after': retryAfter } : {}) } : base(u, o);
+    const r = await commutes(HOME, targets, { fetchImpl: f, sleep: async ms => { waits.push(ms); await new Promise(x => setTimeout(x, 5)); } });
+    return { r: [...r.values()], waits, pt };
+  };
+  let x = await run(4);
+  assert.deepEqual(x.waits, [15000], 'eine gemeinsame Pause'); assert.equal(x.pt, 13); assert.ok(x.r.every(c => c.pt.min === 41 && !c.ptErr));
+  assert.deepEqual((await run(4, '20')).waits, [20000]); assert.deepEqual((await run(4, '900')).waits, [30000], 'gedeckelt');
+  x = await run(999);
+  assert.equal(x.pt, 8, 'nach der Pause höchstens die 4 laufenden, dann Schluss'); assert.ok(x.r.every(c => c.pt === null && c.ptErr)); assert.ok(x.r[0].car, 'Auto bleibt');
 });

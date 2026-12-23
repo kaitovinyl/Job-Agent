@@ -10,6 +10,8 @@ const TIMEOUT_MS = 8000;
 const PT_TIMEOUT_MS = 6000;   // gemessen 23.12.26: 0,3–4,5 s
 const PT_TRIES = 3;
 const RETRY_MS = 400;
+const LIMIT_WAIT_MS = 15000;    // Limit erreicht: Pause für alle Abfragen dieses Laufs (oder so lange, wie der Dienst verlangt)
+const LIMIT_WAIT_MAX_MS = 30000;
 const PT_PARALLEL = 4;
 const PT_MAX_KM = 100;        // Luftlinie; weiter weg fragt niemand die BVG
 const MAX_TARGETS = 10;       // je Anfrage aus der App
@@ -19,14 +21,19 @@ async function getJson(url, fetchImpl, timeout = TIMEOUT_MS) {
   const t = setTimeout(() => ctrl.abort(), timeout);
   try {
     const r = await fetchImpl(url, { headers: HEADERS, signal: ctrl.signal });
-    if (!r.ok) throw new Error(`Antwort ${r.status}`);
+    if (!r.ok) {
+      const e = new Error(`Antwort ${r.status}`); e.status = r.status;
+      e.retryAfter = Number(r.headers && r.headers.get && r.headers.get('retry-after')) || 0;
+      throw e;
+    }
     return await r.json();
   } finally { clearTimeout(t); }
 }
+const wait = ms => new Promise(r => setTimeout(r, ms));
 async function ptJson(path, fetchImpl) {   // einzelne Abfragen bleiben hängen, ein neuer Versuch geht meist sofort durch
   for (let n = 1; ; n++) {
-    try { return await getJson(PT_HOST + path, fetchImpl, PT_TIMEOUT_MS); } catch (e) { if (n >= PT_TRIES) throw e; }
-    await new Promise(r => setTimeout(r, RETRY_MS));
+    try { return await getJson(PT_HOST + path, fetchImpl, PT_TIMEOUT_MS); } catch (e) { if (n >= PT_TRIES || e.status === 429) throw e; }   // 429 = Limit: nie sofort nachfragen
+    await wait(RETRY_MS);
   }
 }
 
@@ -74,18 +81,26 @@ async function ptTime(from, to, arrival, fetchImpl) {
 }
 
 // targets: [{ ref, lat, lon, prec }] → Map ref -> { car, pt, prec }; carErr/ptErr = Dienst fiel aus (App bietet neuen Versuch an)
-async function commutes(from, targets, { fetchImpl = fetch, now = new Date() } = {}) {
+async function commutes(from, targets, { fetchImpl = fetch, now = new Date(), sleep = wait } = {}) {
   const out = new Map(targets.map(t => [t.ref, { car: null, pt: null, prec: t.prec || 'ort' }]));
   if (!targets.length) return out;
   const arrival = referenceArrival(now);
   const near = targets.filter(t => distanceKm(from, t) <= PT_MAX_KM);
-  let next = 0;
+  let next = 0, pause = null, stop = false;   // gemeinsame Pause bei 429; danach erneut 429 → Rest dieses Laufs auslassen
   await Promise.all([
     carTimes(from, targets, fetchImpl).then(l => l.forEach((c, i) => { out.get(targets[i].ref).car = c; })).catch(e => { console.warn('Auto-Fahrzeit:', e.message); for (const c of out.values()) c.carErr = true; }),
     ...Array.from({ length: Math.min(PT_PARALLEL, near.length) }, async () => {
       while (next < near.length) {
         const t = near[next++];
-        try { out.get(t.ref).pt = await ptTime(from, t, arrival, fetchImpl); } catch (e) { console.warn('BVG-Fahrzeit:', e.message); out.get(t.ref).ptErr = true; }
+        for (let again = false; ; again = true) {
+          await pause;
+          if (stop) { out.get(t.ref).ptErr = true; break; }
+          try { out.get(t.ref).pt = await ptTime(from, t, arrival, fetchImpl); break; } catch (e) {
+            if (e.status === 429 && !again) { pause = pause || sleep(Math.min(LIMIT_WAIT_MAX_MS, Math.max(LIMIT_WAIT_MS, e.retryAfter * 1000))); continue; }
+            if (e.status === 429) stop = true;
+            console.warn('BVG-Fahrzeit:', e.message); out.get(t.ref).ptErr = true; break;
+          }
+        }
       }
     }),
   ]);

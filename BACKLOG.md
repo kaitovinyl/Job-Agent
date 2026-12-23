@@ -13,6 +13,7 @@ Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
   (frei, 100 Anfragen/Min., privat betrieben, einzelne Abfragen hängen → 3 Versuche). VBB-Variante antwortete nicht.
 - Highlight „kurze Anfahrt“: BVG ≤ 35 Min. oder Auto ≤ 15 Min. (`NEAR_PT_MIN`/`NEAR_CAR_MIN` in `filters.js`), ersetzt „nah“.
 - BA-Lage (100 Stellen Berlin): alle mit Koordinaten, 69 mit Straße, 7 nur „Berlin“ (Ortsmitte → kein Highlight).
+- Limits: Schnittstelle nur mit Anmeldung; bei 429 eine gemeinsame Pause (15–30 s), danach Rest auslassen. Quellen (OSRM, OSM/ODbL) in der Fußzeile.
 - Offen: ältere Funde haben keine Lage gespeichert → keine Anfahrt.
 
 ## ⏰ Datenschutz bei Nutzung durch Freunde

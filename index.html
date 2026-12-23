@@ -415,6 +415,8 @@
     /* Footer */
     .footer { text-align: center; padding: var(--space-xl) 0; color: var(--text-muted); font-size: .8125rem; }
 
+    .footer a { color: inherit; }
+
     /* Scrollbar */
     ::-webkit-scrollbar { width: 5px; }
     ::-webkit-scrollbar-track { background: var(--bg-base); }
@@ -768,7 +770,7 @@
       </div>
     </div>
 
-    <div class="input-group" id="home-group">
+    <div class="input-group" id="home-group" hidden>
       <label class="input-label" for="home-q">Abfahrtsort (für die Anfahrt)</label>
       <div class="home-set" id="home-set" hidden>
         <span class="home-set__label">🏠 <span id="home-label"></span></span>
@@ -971,7 +973,7 @@
     <div id="job-cards"></div>
   </section>
 
-  <footer class="footer">Stellenangebote: Bundesagentur für Arbeit</footer>
+  <footer class="footer">Stellenangebote: Bundesagentur für Arbeit<br><small>Anfahrt: <a href="https://project-osrm.org/" target="_blank" rel="noopener noreferrer">OSRM</a> (Auto) und <a href="https://v6.bvg.transport.rest/" target="_blank" rel="noopener noreferrer">transport.rest</a> (Öffis) · Kartendaten: ©&nbsp;<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap-Mitwirkende</a> (ODbL)</small></footer>
   <div id="page-spacer" aria-hidden="true"></div>
   <!-- Erklärung der Markierungen im Anzeigentext (ein gemeinsames Pop-up für alle Karten) -->
   <div class="desc-legend" id="desc-legend" popover role="dialog" aria-labelledby="desc-legend-t">
@@ -1537,7 +1539,7 @@ async function runWays() {
       batch.forEach(([ref]) => wayQueue.delete(ref));
       let got = {};
       try {
-        got = (await apiCall('/api/anfahrt', { method: 'POST', auth: false, body: { from: { lat: from.lat, lon: from.lon }, to: batch.map(([ref, g]) => ({ ref, ...g })) } })).commutes || {};
+        got = (await apiCall('/api/anfahrt', { method: 'POST', body: { from: { lat: from.lat, lon: from.lon }, to: batch.map(([ref, g]) => ({ ref, ...g })) } })).commutes || {};
       } catch { /* Karten zeigen „nicht verfügbar“ */ }
       if (home !== from) continue;   // Abfahrtsort inzwischen geändert: Ergebnis verwerfen
       for (const [ref] of batch) { ways.set(ref, got[ref] || { error: true }); showWay(ref); }
@@ -2176,6 +2178,8 @@ function renderAccount() {
   const on = !!account;
   $id('account-bar').hidden = !on;
   syncSaveBtn();
+  $id('home-group').hidden = !on;
+  if (!on && home) { home = null; ways.clear(); wayQueue.clear(); if (state.hasSearched) renderResults(); renderFunde(); }   // Anfahrt nur mit Anmeldung
   $id('auto-card').hidden = !on;
   $id('funde-card').hidden = !on;
   if (on) $id('account-name').textContent = account.name;
@@ -2360,6 +2364,7 @@ $id('theme-pop').addEventListener('click', e => {
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (themeChoice() === 'auto') applyTheme('auto'); });
 $id('btn-logout').addEventListener('click', async () => {
   try { await apiCall('/api/auth?action=logout', { method: 'POST' }); } catch { /* lokal trotzdem abmelden */ }
+  try { localStorage.removeItem(HOME_KEY); } catch { /* privat */ }   // Adresse bleibt nur im Konto
   sessionStore.clear(); account = null; autoSearches = []; funde = []; renderAccount();
 });
 $id('btn-save-auto').addEventListener('click', openSavePanel);
@@ -2390,7 +2395,11 @@ async function chooseHome(h) {
   try { await apiCall('/api/anfahrt', h ? { method: 'PUT', body: h } : { method: 'DELETE' }); if (home === h) $id('home-saved').hidden = !h; }
   catch { $id('home-edit').hidden = false; homeMsg('Nur auf diesem Gerät geändert – die automatische Suche nutzt noch den alten Stand. Bitte erneut versuchen.', true); }
 }
+function deviceHome() {
+  try { const h = JSON.parse(localStorage.getItem(HOME_KEY)); return h && h.label && typeof h.lat === 'number' && typeof h.lon === 'number' ? h : null; } catch { return null; }
+}
 async function syncHome() {   // nach der Anmeldung: Konto hat Vorrang, sonst den Ort dieses Geräts ins Konto übernehmen
+  if (deviceHome()) applyHome(deviceHome());
   try {
     const h = (await apiCall('/api/anfahrt')).home;
     if (h) { if (JSON.stringify(h) !== JSON.stringify(home)) applyHome(h); } else if (home) await apiCall('/api/anfahrt', { method: 'PUT', body: home });
@@ -2402,7 +2411,7 @@ async function findHome() {
   if (q.length < 3) return homeMsg('Bitte Straße und Ort oder eine Haltestelle eingeben.', true);
   $id('home-find').disabled = true; homeMsg('Suche …'); $id('home-list').innerHTML = '';
   try {
-    homeHits = (await apiCall(`/api/anfahrt?q=${encodeURIComponent(q)}`, { auth: false })).places || [];
+    homeHits = (await apiCall(`/api/anfahrt?q=${encodeURIComponent(q)}`)).places || [];
     $id('home-list').innerHTML = homeHits.map((p, i) => `<button type="button" data-home="${i}">${esc(p.label)}</button>`).join('');
     homeMsg(homeHits.length ? 'Bitte den richtigen Ort antippen:' : 'Nichts gefunden. Bitte genauer eingeben, z. B. „Turmstr. 10, Berlin“.', !homeHits.length);
   } catch (e) { homeMsg(e.message, true); } finally { $id('home-find').disabled = false; }
@@ -2840,7 +2849,6 @@ async function runTest() {
 }
 $id('btn-dry').addEventListener('click', runTest);
 updateFilterSummary();
-try { const h = JSON.parse(localStorage.getItem(HOME_KEY)); if (h && h.label && typeof h.lat === 'number' && typeof h.lon === 'number') applyHome(h); } catch { /* leer oder privat */ }
 initAccount();
 
 /* ======================================================

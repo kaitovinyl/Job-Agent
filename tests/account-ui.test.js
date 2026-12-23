@@ -1326,3 +1326,24 @@ test('[simuliert] Abfahrtsort: „✓ gespeichert“ nur, wenn das Konto ihn wir
   assert.equal(await s.visible('#home-saved'), false);
   assert.match(await s.page.innerText('#home-msg'), /Nur auf diesem Gerät/);
 });
+
+test('[simuliert] Anfahrt nur mit Anmeldung: Abmelden blendet sie aus und löscht den Ort vom Gerät; Quellen immer genannt', { skip }, async t => {
+  const s = await session(t, { funde: [{ ...FUNDE[0], refnr: 'W-1', geo: { lat: 52.45, lon: 13.3, prec: 'strasse' } }] });
+  const auth = [];
+  await s.page.route('**/api/anfahrt*', r => {
+    const q = r.request(); auth.push(q.headers().authorization);
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(q.method() === 'POST' ? { commutes: Object.fromEntries(q.postDataJSON().to.map(x => [x.ref, { car: { min: 9, km: 3 }, pt: { min: 12 }, prec: 'strasse' }])) }
+      : q.url().includes('q=') ? { places: [{ label: 'Ort', lat: 52.5, lon: 13.4 }] } : { home: { label: 'Ort', lat: 52.5, lon: 13.4 } }) });
+  });
+  await s.page.fill('#home-q', 'Ort 1'); await s.page.click('#home-find'); await s.page.click('#home-list button');
+  await s.page.fill('#q', 'Mechaniker'); await s.page.fill('#loc', 'Berlin'); await s.page.click('#btn-search'); await s.page.waitForTimeout(1200);
+  await s.page.locator('.job-card').first().scrollIntoViewIfNeeded(); await s.page.waitForTimeout(500);
+  assert.match(await s.page.locator('.job-card').first().innerText(), /🚗 9 min/);
+  assert.ok(auth.length >= 3 && auth.every(a => /^Bearer /.test(a)), 'jede Anfrage mit Anmeldung');
+  const n = auth.length;
+  await s.page.evaluate(() => document.getElementById('btn-logout').click()); await s.page.waitForTimeout(500);
+  assert.equal(await s.visible('#home-group'), false); assert.equal(await s.page.locator('.fund__way').count(), 0);
+  assert.equal(await s.page.evaluate(() => localStorage.getItem('jobagent.home')), null);
+  assert.ok(await s.page.locator('.job-card').count() > 0, 'Treffer bleiben'); assert.equal(auth.length, n, 'keine Abfrage mehr');
+  assert.match(await s.page.innerText('.footer'), /OSRM[\s\S]*OpenStreetMap-Mitwirkende \(ODbL\)/);
+});

@@ -7,6 +7,7 @@ const PT_HOST = 'https://v6.bvg.transport.rest';   // die VBB-Variante antwortet
 const CAR_HOST = 'https://router.project-osrm.org';
 const HEADERS = { Accept: 'application/json', 'User-Agent': 'job-agent-pwa/1.0' };
 const TIMEOUT_MS = 8000;
+const RETRY_MS = 400;
 const PT_PARALLEL = 4;
 const PT_MAX_KM = 100;        // Luftlinie; weiter weg fragt niemand die BVG
 const MAX_TARGETS = 10;       // je Anfrage aus der App
@@ -21,7 +22,10 @@ async function getJson(url, fetchImpl) {
   } finally { clearTimeout(t); }
 }
 async function ptJson(path, fetchImpl) {
-  try { return await getJson(PT_HOST + path, fetchImpl); } catch { return getJson(PT_HOST + path, fetchImpl); }   // ein zweiter Versuch
+  try { return await getJson(PT_HOST + path, fetchImpl); } catch {   // seltene Aussetzer: kurz warten, ein zweiter Versuch
+    await new Promise(r => setTimeout(r, RETRY_MS));
+    return getJson(PT_HOST + path, fetchImpl);
+  }
 }
 
 const validPoint = p => !!p && typeof p.lat === 'number' && typeof p.lon === 'number' && p.lat >= 47 && p.lat <= 55.2 && p.lon >= 5.5 && p.lon <= 15.5;   // Deutschland
@@ -67,7 +71,7 @@ async function ptTime(from, to, arrival, fetchImpl) {
   return mins.length ? { min: Math.max(1, Math.min(...mins)) } : null;
 }
 
-// targets: [{ ref, lat, lon, prec }] → Map ref -> { car, pt, prec }
+// targets: [{ ref, lat, lon, prec }] → Map ref -> { car, pt, prec }; carErr/ptErr = Dienst fiel aus (App bietet neuen Versuch an)
 async function commutes(from, targets, { fetchImpl = fetch, now = new Date() } = {}) {
   const out = new Map(targets.map(t => [t.ref, { car: null, pt: null, prec: t.prec || 'ort' }]));
   if (!targets.length) return out;
@@ -75,11 +79,11 @@ async function commutes(from, targets, { fetchImpl = fetch, now = new Date() } =
   const near = targets.filter(t => distanceKm(from, t) <= PT_MAX_KM);
   let next = 0;
   await Promise.all([
-    carTimes(from, targets, fetchImpl).then(l => l.forEach((c, i) => { out.get(targets[i].ref).car = c; })).catch(e => console.warn('Auto-Fahrzeit:', e.message)),
+    carTimes(from, targets, fetchImpl).then(l => l.forEach((c, i) => { out.get(targets[i].ref).car = c; })).catch(e => { console.warn('Auto-Fahrzeit:', e.message); for (const c of out.values()) c.carErr = true; }),
     ...Array.from({ length: Math.min(PT_PARALLEL, near.length) }, async () => {
       while (next < near.length) {
         const t = near[next++];
-        try { out.get(t.ref).pt = await ptTime(from, t, arrival, fetchImpl); } catch (e) { console.warn('BVG-Fahrzeit:', e.message); }
+        try { out.get(t.ref).pt = await ptTime(from, t, arrival, fetchImpl); } catch (e) { console.warn('BVG-Fahrzeit:', e.message); out.get(t.ref).ptErr = true; }
       }
     }),
   ]);

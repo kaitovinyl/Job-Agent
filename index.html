@@ -508,7 +508,9 @@
       background: var(--bg-input); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-md); overflow-wrap: anywhere; }
     .home-hint { font-size: .75rem; color: var(--text-muted); margin-top: 6px; }
     .fund__way { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; font-size: .8125rem; color: var(--text-muted); }
-    .fund__way:empty { display: none; }
+    .fund__way:empty, .home-row + .form-msg:empty { display: none; }
+    .way-retry { font-family: inherit; color: var(--accent-text); border-color: var(--accent); cursor: pointer; }
+    .fund .way-near { display: none; }   /* steht bei Funden schon in der Highlight-Zeile */
     .has-way .ba-km { display: none; }   /* BA-Entfernung zählt ab Suchort, nicht ab Abfahrtsort */
     .chip--manual { color: var(--accent-text); border-color: var(--accent); }
     .chip--auto { color: var(--text-secondary); }
@@ -777,10 +779,10 @@
           <input class="input-field" type="text" id="home-q" maxlength="120" placeholder="Straße Nr., Berlin oder Haltestelle" autocomplete="off" />
           <button class="btn-secondary" id="home-find" type="button">Suchen</button>
         </div>
+        <p class="form-msg" id="home-msg" aria-live="polite"></p>
         <div class="home-list" id="home-list"></div>
         <p class="hint home-hint">Zum Berechnen geht der Ort an die BVG-Auskunft (transport.rest) und OSRM (Auto).</p>
       </div>
-      <p class="form-msg" id="home-msg" aria-live="polite"></p>
     </div>
 
     <button class="btn-primary" id="btn-search">Jobs finden</button>
@@ -1491,19 +1493,20 @@ const httpUrl = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : 'https
 let home = null;                // { label, lat, lon }
 const ways = new Map();         // Referenznummer -> { car, pt, prec } | { error } (gilt für den aktuellen Abfahrtsort)
 function wayChips(c) {
-  if (c.error || (!c.car && !c.pt)) return 'Anfahrt nicht verfügbar';
+  const retry = t => `<button type="button" class="chip way-retry" data-way-retry>${t}: nochmal versuchen</button>`;
+  if (c.error || (!c.car && !c.pt)) return c.error || c.ptErr || c.carErr ? retry('Anfahrt') : 'Anfahrt nicht verfügbar';
   const near = JobFilters.commuteNear(c);
   const chip = (t, ok, title) => `<span class="chip${ok ? ' chip--ok' : ''}" title="${title}">${t}</span>`;
-  return (c.car ? chip(`🚗 ${escHtml(c.car.min)} min · ${escHtml(String(c.car.km).replace('.', ','))} km`, near.car, 'Auto, ohne Verkehrslage') : '')
-    + (c.pt ? chip(`🚇 BVG ${escHtml(c.pt.min)} min`, near.pt, 'BVG von Tür zu Tür, Ankunft werktags 8 Uhr') : '')
-    + (near.any ? chip('kurze Anfahrt', true, 'Highlight') : '')
+  return (c.car ? chip(`🚗 ${escHtml(c.car.min)} min · ${escHtml(String(c.car.km).replace('.', ','))} km`, near.car, 'Auto, ohne Verkehrslage') : c.carErr ? retry('🚗 Auto') : '')
+    + (c.pt ? chip(`🚇 BVG ${escHtml(c.pt.min)} min`, near.pt, 'BVG von Tür zu Tür, Ankunft werktags 8 Uhr') : c.ptErr ? retry('🚇 BVG') : '')
+    + (near.any ? '<span class="chip chip--ok way-near">kurze Anfahrt</span>' : '')
     + (c.prec !== 'strasse' ? chip(c.prec === 'plz' ? 'Lage ungefähr' : 'nur Ortsmitte bekannt', false, 'Die Anzeige nennt keine Straße') : '');
 }
 const wayDone = ref => { const c = ways.get(ref); return !!(home && c && (c.car || c.pt)); };
 function wayHtml(ref, geo) {
   if (!home || !ref || !geo) return '';
   const c = ways.get(ref);
-  return `<div class="fund__way" data-way="${escHtml(ref)}"${c ? '' : ` data-geo="${escHtml(JSON.stringify(geo))}"`}>${c ? wayChips(c) : 'Anfahrt wird berechnet …'}</div>`;
+  return `<div class="fund__way" data-way="${escHtml(ref)}" data-at="${escHtml(JSON.stringify(geo))}"${c ? '' : ` data-geo="${escHtml(JSON.stringify(geo))}"`}>${c ? wayChips(c) : 'Anfahrt wird berechnet …'}</div>`;
 }
 // Nur berechnen, was auf dem Bildschirm auftaucht (schont die kostenlosen Dienste), in Paketen nacheinander
 const WAY_BATCH = 5;
@@ -1546,6 +1549,15 @@ function showWay(ref) {
     el.closest('.job-card, .fund').classList.toggle('has-way', wayDone(ref));
   });
 }
+
+// Ausgefallener Dienst: Antippen fragt nur diese Stelle neu ab
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-way-retry]');
+  if (!b) return;
+  const el = b.closest('.fund__way'), geo = JSON.parse(el.dataset.at);
+  el.textContent = 'Anfahrt wird berechnet …';
+  wayQueue.set(el.dataset.way, geo); runWays();
+});
 
 function renderCard(job) {
   // Gleicher Aufbau wie die Fundkarten: Titel als Link, Firma · Ort · km, Info-Chips, Beruf laut BA, Alter.
@@ -2368,7 +2380,7 @@ async function chooseHome(h) {
   applyHome(h); homeMsg();
   if (!account) return;
   try { await apiCall('/api/anfahrt', h ? { method: 'PUT', body: h } : { method: 'DELETE' }); }
-  catch { homeMsg('Nur auf diesem Gerät geändert – die automatische Suche nutzt noch den alten Stand. Bitte erneut versuchen.', true); }
+  catch { $id('home-edit').hidden = false; homeMsg('Nur auf diesem Gerät geändert – die automatische Suche nutzt noch den alten Stand. Bitte erneut versuchen.', true); }
 }
 async function syncHome() {   // nach der Anmeldung: Konto hat Vorrang, sonst den Ort dieses Geräts ins Konto übernehmen
   try {

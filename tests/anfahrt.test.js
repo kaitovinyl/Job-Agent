@@ -65,13 +65,13 @@ test('[simuliert] Anfahrt: Auto in einer Anfrage, BVG kürzeste geplante Verbind
   const j = n.urls.find(u => u.pathname === '/journeys').searchParams;
   assert.equal(j.get('from.latitude'), '52.5219'); assert.equal(j.get('to.longitude'), '13.3'); assert.match(j.get('arrival'), /T08:00:00/);
   r = await commutes(HOME, [T('A')], { fetchImpl: net({ car: 'aus' }).f });
-  assert.equal(r.get('A').car, null); assert.equal(r.get('A').pt.min, 41);
+  assert.equal(r.get('A').car, null); assert.equal(r.get('A').carErr, true); assert.equal(r.get('A').pt.min, 41);
   n = net({ bvg: 'einmal' }); r = await commutes(HOME, [T('A')], { fetchImpl: n.f });
   assert.equal(r.get('A').pt.min, 41); assert.equal(n.urls.filter(u => u.host.includes('bvg')).length, 2, 'zweiter Versuch');
   r = await commutes(HOME, [T('A')], { fetchImpl: net({ bvg: 'aus' }).f });
-  assert.equal(r.get('A').pt, null); assert.equal(r.get('A').car.min, 22);
+  assert.equal(r.get('A').pt, null); assert.equal(r.get('A').ptErr, true); assert.equal(r.get('A').car.min, 22);
   n = net(); r = await commutes(HOME, [T('M', { lat: 48.137, lon: 11.575 })], { fetchImpl: n.f });
-  assert.equal(r.get('M').pt, null); assert.equal(n.urls.some(u => u.pathname === '/journeys'), false, 'München: keine BVG-Abfrage');
+  assert.equal(r.get('M').pt, null); assert.equal(r.get('M').ptErr, undefined, 'zu weit ist kein Ausfall'); assert.equal(n.urls.some(u => u.pathname === '/journeys'), false, 'München: keine BVG-Abfrage');
 });
 
 test('[simuliert] /api/anfahrt: Ortssuche, Berechnung, Prüfung der Eingaben, Speichern je Person', async () => {

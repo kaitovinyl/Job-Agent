@@ -5,6 +5,7 @@
 //   DELETE /api/searches?id=<id>                          -> { ok: true }
 const { getRedis } = require('./_lib/deps');
 const { accounts, bearer } = require('./_lib/accounts');
+const { denied } = require('./_lib/guard');
 const { searchStore, ValidationError, MAX_SEARCHES } = require('./_lib/searches');
 
 const METHODS = ['GET', 'POST', 'PUT', 'DELETE'];
@@ -19,7 +20,7 @@ module.exports = async function handler(req, res) {
   try {
     const redis = getRedis();
     const user = await accounts(redis).sessionUser(bearer(req));
-    if (!user) return res.status(401).json({ error: 'Nicht angemeldet.' });
+    if (!user) return denied(req, res);
     const store = searchStore(redis);
     if (req.method === 'GET') {
       let lastRun = null;   // letzter automatischer Lauf (Zeitplan), gespeichert von /api/notify

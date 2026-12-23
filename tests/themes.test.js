@@ -56,7 +56,9 @@ async function page(t, colorScheme = 'dark') {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ colorScheme });
   const p = await ctx.newPage();
-  await p.route('**/api/**', r => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"x"}' }));
+  // angemeldet (sonst ist nur die Anmeldekarte zu sehen), ohne Suchen und Funde
+  await p.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"user":{"uid":"1","name":"Kai"},"searches":[],"max":3,"funde":[],"home":null}' }));
+  await p.addInitScript(() => { try { localStorage.setItem('jobagent.session', 's'.repeat(64)); } catch {} });
   await p.route('**/fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   t.after(async () => { await browser.close(); srv.close(); });
   await p.goto(`http://localhost:${srv.address().port}/`);

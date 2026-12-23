@@ -150,12 +150,15 @@ test('[simuliert] Gemerkte Stelle wird von der automatischen Suche nicht noch ei
   assert.equal(JSON.parse(await w.redis.cmd('HGET', 'funde:1001', 'M-5')).status, 'papierkorb');
 });
 
-test('[simuliert] /api/ba-detail: Text + Kennzeichen, Fehler werden weitergegeben, ohne Anmeldung nutzbar', async () => {
-  const call2 = async ref => { const out = {}; const res = { status(c) { out.code = c; return this; }, json(b) { out.body = b; return this; }, setHeader() {} };
-    await baDetail({ method: 'GET', query: { ref } }, res); return out; };
+test('[simuliert] /api/ba-detail: Text + Kennzeichen, Fehler werden weitergegeben, nur mit Anmeldung', async () => {
+  const w = await world(); let session = w.s1, cache = null;
+  const call2 = async ref => { const out = {}; const res = { status(c) { out.code = c; return this; }, json(b) { out.body = b; return this; }, setHeader(k, v) { cache = v; } };
+    await baDetail({ method: 'GET', query: { ref }, headers: session ? { authorization: `Bearer ${session}` } : {} }, res); return out; };
   baDetail.setFetchForTests(fakeBA(DETAIL));
   assert.deepEqual((await call2('M-1')).body, { ref: 'M-1', description: 'Anzeigentext', temp: false, agency: true });
+  assert.match(cache, /^private/, 'nie im öffentlichen Zwischenspeicher');
   assert.equal((await call2('<x>')).code, 400);
+  session = null; assert.equal((await call2('M-1')).code, 401); session = w.s1;
   baDetail.setFetchForTests(fakeBA({}, 404));
   assert.equal((await call2('M-1')).code, 404);
   baDetail.setFetchForTests(fakeBA({}, 503));

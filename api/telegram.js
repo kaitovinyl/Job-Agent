@@ -3,6 +3,7 @@
 // Befehle: /start [Einladung], /login, /einladen (nur Admin), /hilfe
 const { getRedis, getTelegram, getEnv } = require('./_lib/deps');
 const { accounts, safeEqual, baseUrl, MAX_USERS } = require('./_lib/accounts');
+const { alertAdmin, notice } = require('./_lib/guard');
 const { escapeHtml } = require('./_lib/telegram');
 
 const HELP = 'Befehle:\n/login – Anmeldelink für die App (10 Minuten gültig, einmal nutzbar)\n/hilfe – diese Hilfe';
@@ -13,6 +14,7 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
   const secret = req.headers && req.headers['x-telegram-bot-api-secret-token'];
   if (!safeEqual(String(secret || ''), String(env.TELEGRAM_WEBHOOK_SECRET || ''))) {
+    await alertAdmin('secret', req);
     return res.status(401).json({ error: 'Unauthorized' });
   }
   let update = req.body;
@@ -43,6 +45,7 @@ async function handleMessage(msg, env, appUrl) {
   const reply = text => tg.send(chatId, text);
   const name = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username || 'Nutzer';
   let user = await acc.getUser(uid);
+  const stranger = why => alertAdmin('bot', null, { id: uid, detail: `${name.slice(0, 64)}${msg.from.username ? ` (@${msg.from.username})` : ''}, Kennung ${uid}: ${why}` });
 
   if (cmd === '/start') {
     if (user) return reply(`Du bist bereits registriert, ${escapeHtml(user.name)}.\nSchick /login für einen Anmeldelink.`);
@@ -50,14 +53,15 @@ async function handleMessage(msg, env, appUrl) {
       user = await acc.createUser(uid, name, true);
       return reply(`Willkommen, ${escapeHtml(name)}! Du bist als Admin eingerichtet.\n\n${HELP_ADMIN}`);
     }
-    if (!arg) return reply(`Dieser Bot ist nur mit Einladung nutzbar. Bitte nutze den Einladungslink, den du bekommen hast.\n\n(Deine Telegram-Kennung: ${uid})`);
+    if (!arg) { await stranger('ohne Einladung'); return reply(`Dieser Bot ist nur mit Einladung nutzbar. Bitte nutze den Einladungslink, den du bekommen hast.\n\n(Deine Telegram-Kennung: ${uid})`); }
     if ((await acc.countUsers()) >= MAX_USERS) return reply('Leider ist die Höchstzahl an Nutzern erreicht. Bitte wende dich an die Person, die dich eingeladen hat.');
-    if (!(await acc.consumeInvite(arg))) return reply('Diese Einladung ist ungültig, abgelaufen oder wurde schon benutzt.');
+    if (!(await acc.consumeInvite(arg))) { await stranger('ungültige Einladung'); return reply('Diese Einladung ist ungültig, abgelaufen oder wurde schon benutzt.'); }
     user = await acc.createUser(uid, name, false);
+    await notice(String(env.ADMIN_TELEGRAM_ID || '').trim(), `👤 <b>Neue Person registriert</b>\n${escapeHtml(name)} hat deine Einladung angenommen (Kennung ${uid}).`);
     return reply(`Willkommen, ${escapeHtml(name)}! Du bist jetzt registriert.\n\n${HELP}`);
   }
 
-  if (!user) return reply('Du bist noch nicht registriert. Bitte nutze deinen Einladungslink.');
+  if (!user) { await stranger('nicht registriert'); return reply('Du bist noch nicht registriert. Bitte nutze deinen Einladungslink.'); }
 
   if (cmd === '/login') {
     const token = await acc.createLoginToken(uid);

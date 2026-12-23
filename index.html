@@ -653,6 +653,9 @@
     /* Schrift schrumpft nur, wenn große Schrift + schmales Handy sonst nicht in die Spalte passt */
     .auto-item .row-btns button { width: 100%; padding: 8px 2px; font-size: min(.8125rem, 3.6vw); white-space: nowrap; }
 
+    /* Ohne Anmeldung ist nur die Anmeldekarte zu sehen */
+    .locked .search-card:not(#login-card), .locked .filter-card, .locked .results-section { display: none !important; }
+
     /* Responsive */
     @media (max-width: 400px) {
       .toggle-grid { grid-template-columns: 1fr; }
@@ -671,7 +674,7 @@
   </style>
 </head>
 <body>
-<div class="app">
+<div class="app locked" id="app">
 
   <!-- ========== HEADER ========== -->
   <header class="header">
@@ -692,9 +695,10 @@
   </header>
 
   <!-- ========== KONTO / ANMELDUNG ========== -->
-  <section class="search-card" id="login-card" hidden>
-    <p style="margin-bottom: var(--space-md)">Anmelden für automatische Suchen und Telegram-Benachrichtigungen.</p>
-    <button class="btn-primary" id="btn-login" type="button">Anmelden</button>
+  <section class="search-card" id="login-card">
+    <p id="login-text">Anmeldung wird geprüft …</p>
+    <button class="btn-primary" id="btn-login" type="button" style="margin-top: var(--space-md)" hidden>Anmelden</button>
+    <button class="btn-secondary" id="btn-login-retry" type="button" hidden>Erneut versuchen</button>
     <p class="form-msg" id="login-msg" aria-live="polite"></p>
   </section>
 
@@ -1290,13 +1294,14 @@ async function fetchBAJobs(query, location, radius, hideTemp, page = 1, hideTrai
   let res;
   try {
     res = await fetch(`${BA_API_URL}?${params.toString()}`, {
-      headers: { 'X-API-Key': BA_API_KEY },
+      headers: { 'X-API-Key': BA_API_KEY, Authorization: 'Bearer ' + (sessionStore.get() || '') },
       signal: controller.signal,
     });
   } finally {
     clearTimeout(timeoutId);
   }
 
+  if (res.status === 401) { sessionStore.clear(); account = null; renderAccount(); const e = new Error('Nicht angemeldet.'); e.status = 401; throw e; }
   if (!res.ok) throw new Error(`BA-Jobsuche-API antwortete mit Status ${res.status}`);
 
   const data = await res.json();
@@ -2082,6 +2087,7 @@ async function triggerSearch() {
     lastSearch = { query: state.query, location: state.location, radius: state.radius, hideTemp: state.hideTemp, hideTraining: state.hideTraining, hideRecruiter: state.hideRecruiter, maxAgeDays: state.maxAgeDays, page: 1 };
     dataGen++;
   } catch (err) {
+    if (err.status === 401) { loader.classList.remove('visible'); return; }   // Anmeldekarte ist jetzt zu sehen
     // Abruf fehlgeschlagen (CORS, Netzwerk, Timeout, HTTP-Fehler, ...)
     // → unverändert auf die vorhandenen 14 Testjobs zurückfallen.
     console.warn('BA-Jobsuche-API nicht erreichbar, verwende Testdaten:', err);
@@ -2174,8 +2180,19 @@ async function apiCall(path, { method = 'GET', body, auth = true } = {}) {
   return j;
 }
 
+// Anmeldekarte: 'none' = Hinweis auf den Bot, 'link' = Anmeldelink geöffnet, 'offline' = Prüfung nicht möglich
+function showLogin(mode) {
+  $id('login-card').hidden = false;
+  $id('login-text').textContent = { none: 'Diese Seite ist privat. Zum Anmelden schick deinem Job-Agent-Bot in Telegram /login und öffne den Link, den er dir antwortet.',
+    link: 'Willkommen! Tippe auf „Anmelden“, um den Job-Agenten zu nutzen.', check: 'Anmeldung wird geprüft …',
+    offline: 'Die Anmeldung konnte gerade nicht geprüft werden. Du bleibst angemeldet, bitte versuche es gleich noch einmal.' }[mode];
+  $id('btn-login').hidden = mode !== 'link'; $id('btn-login-retry').hidden = mode !== 'offline';
+}
+
 function renderAccount() {
   const on = !!account;
+  $id('app').classList.toggle('locked', !on);
+  if (on) $id('login-card').hidden = true; else showLogin('none');
   $id('account-bar').hidden = !on;
   syncSaveBtn();
   $id('home-group').hidden = !on;
@@ -2334,13 +2351,11 @@ async function initAccount() {
   const params = new URLSearchParams(location.search);
   const token = params.get('login');
   if (token) {
-    $id('login-card').hidden = false;
     $id('btn-login').addEventListener('click', async () => {
       $id('btn-login').disabled = true;
       try {
         const j = await apiCall('/api/auth?action=login', { method: 'POST', body: { token }, auth: false });
         sessionStore.set(j.session); account = j.user;
-        $id('login-card').hidden = true;
         history.replaceState(null, '', location.pathname);   // Link aus der Adresszeile entfernen
         renderAccount(); loadAutoSearches(); loadFunde(); syncHome();
       } catch (e) {
@@ -2350,10 +2365,13 @@ async function initAccount() {
     });
   }
   if (sessionStore.get()) {
-    try { account = (await apiCall('/api/auth?action=me')).user; } catch { account = null; }
+    showLogin('check');
+    let offline = false;
+    try { account = (await apiCall('/api/auth?action=me')).user; } catch (e) { account = null; offline = e.status !== 401; }
     renderAccount();
-    if (account) { loadAutoSearches(); loadFunde(); syncHome(); }
-  }
+    if (account) { loadAutoSearches(); loadFunde(); syncHome(); } else if (offline) showLogin('offline');
+  } else showLogin('none');
+  if (token) showLogin('link');
 }
 
 applyTheme(themeChoice());
@@ -2367,6 +2385,7 @@ $id('btn-logout').addEventListener('click', async () => {
   try { localStorage.removeItem(HOME_KEY); } catch { /* privat */ }   // Adresse bleibt nur im Konto
   sessionStore.clear(); account = null; autoSearches = []; funde = []; renderAccount();
 });
+$id('btn-login-retry').addEventListener('click', () => location.reload());
 $id('btn-save-auto').addEventListener('click', openSavePanel);
 // Aufgeklappte Menüs (Konto, Darstellung) schließen, sobald man woanders hintippt
 document.addEventListener('click', e => { for (const m of [$id('account-bar'), $id('theme-menu')]) if (m.open && !m.contains(e.target)) m.open = false; });
@@ -2586,7 +2605,7 @@ $id('job-cards').addEventListener('click', async e => {
 const detailCache = new Map();
 function loadDetail(ref) {
   if (!detailCache.has(ref)) {
-    detailCache.set(ref, apiCall(`/api/ba-detail?ref=${encodeURIComponent(ref)}`, { auth: false })
+    detailCache.set(ref, apiCall(`/api/ba-detail?ref=${encodeURIComponent(ref)}`)
       .catch(err => { detailCache.delete(ref); throw err; }));
   }
   return detailCache.get(ref);

@@ -5,6 +5,7 @@
 //   ?dry=1                  Probelauf: nichts speichern, nichts senden, nur Bericht mit Nachrichtentext
 const { getRedis, getTelegram, getEnv } = require('./_lib/deps');
 const { accounts, bearer, baseUrl, safeEqual } = require('./_lib/accounts');
+const { denied, alertAdmin } = require('./_lib/guard');
 const { searchStore } = require('./_lib/searches');
 const { fetchAllForSearch, fetchDetail } = require('./_lib/ba');
 const { runForUser } = require('./_lib/notifier');
@@ -44,7 +45,7 @@ module.exports = async function handler(req, res) {
 
     // Zeitplan: nur mit CRON_SECRET, nur GET
     if (req.method === 'GET') {
-      if (!env.CRON_SECRET || !safeEqual(token || '', env.CRON_SECRET)) return res.status(401).json({ error: 'Nicht berechtigt.' });
+      if (!env.CRON_SECRET || !safeEqual(token || '', env.CRON_SECRET)) { await alertAdmin('secret', req); return res.status(401).json({ error: 'Nicht berechtigt.' }); }
       if (!dry && (await redis.cmd('SET', 'lock:notify', '1', 'NX', 'EX', String(LOCK_TTL))) !== 'OK') {
         return res.status(409).json({ error: 'Ein Lauf ist bereits aktiv.' });
       }
@@ -70,7 +71,7 @@ module.exports = async function handler(req, res) {
 
     // App: eigene Suchen, mit Sitzung
     const user = await acc.sessionUser(token);
-    if (!user) return res.status(401).json({ error: 'Nicht angemeldet.' });
+    if (!user) return denied(req, res);
     if ((await redis.cmd('SET', `rl:notify:${user.uid}`, '1', 'NX', 'EX', String(USER_COOLDOWN))) !== 'OK') {
       return res.status(429).json({ error: 'Bitte eine Minute warten, dann erneut prüfen.' });
     }

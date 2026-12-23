@@ -8,6 +8,7 @@
 // Status: neu | vielleicht | erledigt | papierkorb. Papierkorb wird 30 Tage nach dem Verschieben gelöscht,
 // alle Funde spätestens 60 Tage nach dem Fund.
 const { getRedis } = require('./_lib/deps');
+const { denied } = require('./_lib/guard');
 const { accounts, bearer } = require('./_lib/accounts');
 const { FUND_TTL, berlinDate } = require('./_lib/notifier');
 const { fetchDetail, detailInfo } = require('./_lib/ba');
@@ -40,7 +41,7 @@ module.exports = async function handler(req, res) {
   try {
     const redis = getRedis();
     const user = await accounts(redis).sessionUser(bearer(req));
-    if (!user) return res.status(401).json({ error: 'Nicht angemeldet.' });
+    if (!user) return denied(req, res);
     const key = `funde:${user.uid}`;
     const now = Math.floor(Date.now() / 1000);
 

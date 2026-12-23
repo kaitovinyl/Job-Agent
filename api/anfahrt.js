@@ -6,6 +6,7 @@
 //   DELETE /api/anfahrt               -> { home: null }
 // Alles nur mit Anmeldung. Adressen werden nie protokolliert.
 const { getRedis } = require('./_lib/deps');
+const { denied } = require('./_lib/guard');
 const { accounts, bearer } = require('./_lib/accounts');
 const { findPlaces, commutes, validPoint, homeKey, getHome, MAX_TARGETS } = require('./_lib/anfahrt');
 
@@ -18,7 +19,7 @@ module.exports = async function handler(req, res) {
     redis = getRedis();
     user = await accounts(redis).sessionUser(bearer(req));
   } catch { return res.status(503).json({ error: 'Anfahrt derzeit nicht verfügbar (Speicher nicht erreichbar).' }); }
-  if (!user) return res.status(401).json({ error: 'Nicht angemeldet.' });
+  if (!user) return denied(req, res);
   const opt = fetchOverride ? { fetchImpl: fetchOverride } : {};
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }

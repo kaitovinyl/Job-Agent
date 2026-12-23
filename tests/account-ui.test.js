@@ -50,7 +50,7 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
       return json(route, 200, { session: SESSION, user: { uid: '42', name: 'Kai', isAdmin: true } });
     }
     if (call.action === 'me') {
-      if (meStatus !== 200 || call.auth !== 'Bearer ' + SESSION) return json(route, 401, { error: 'Nicht angemeldet.' });
+      if (meStatus !== 200 || call.auth !== 'Bearer ' + SESSION) return json(route, meStatus !== 200 ? meStatus : 401, { error: 'Nicht angemeldet.' });
       return json(route, 200, { user: { uid: '42', name: 'Kai', isAdmin: true } });
     }
     if (call.action === 'logout') return json(route, 200, { ok: true });
@@ -124,10 +124,10 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
 
 test('[simuliert] Konto: Abgemeldet -> keine Konto-Teile sichtbar, keine Anfrage an /api/auth oder /api/searches', { skip }, async t => {
   const s = await session(t, { loggedIn: false });
-  for (const sel of ['#account-bar', '#login-card', '#btn-save-auto', '#auto-card', '#edit-banner', '#save-panel'])
+  for (const sel of ['#account-bar', '#btn-login', '#btn-login-retry', '#btn-save-auto', '#auto-card', '#funde-card', '#edit-banner', '#save-panel', '#search-card', '#btn-search', '#filter-card', '#results-section'])
     assert.equal(await s.visible(sel), false, sel);
   assert.equal(s.calls.length, 0);
-  assert.equal(await s.visible('#btn-search'), true);
+  assert.match(await s.page.innerText('#login-card'), /privat[\s\S]*\/login/);
 });
 
 test('[simuliert] Konto: Login-Link wird erst beim Tippen eingelöst, Sitzung gespeichert, Link aus Adresse entfernt', { skip }, async t => {
@@ -751,7 +751,7 @@ test('[simuliert] Kontomenü: oben rechts in der Kopfzeile, zu Beginn zu; Tippen
 });
 
 test('[simuliert] Arbeitsvertrag: drei Knöpfe in einer Zeile, Text einzeilig bei jeder Auswahl (320/360/412 px, auch große Schrift)', { skip }, async t => {
-  const s = await session(t, { loggedIn: false });
+  const s = await session(t, {});
   for (const [w, fs] of [[320, 16], [360, 21], [412, 16], [412, 21]]) {
     await s.page.setViewportSize({ width: w, height: 900 });
     await s.page.evaluate(f => { document.documentElement.style.fontSize = f + 'px'; }, fs);
@@ -773,7 +773,7 @@ test('[simuliert] Arbeitsvertrag: drei Knöpfe in einer Zeile, Text einzeilig be
 });
 
 test('[simuliert] Tippen: kein rechteckiges Aufblinken (tap-highlight transparent)', { skip }, async t => {
-  const s = await session(t, { loggedIn: false });
+  const s = await session(t, {});
   const c = await s.page.evaluate(() => getComputedStyle(document.querySelector('#btn-search')).webkitTapHighlightColor);
   assert.equal(c, 'rgba(0, 0, 0, 0)');
 });
@@ -822,7 +822,7 @@ test('[simuliert] Knöpfe geben beim Antippen und Halten Rückmeldung über die 
 });
 
 test('[simuliert] Arbeitsvertrag-Knöpfe sehen aus wie die Umkreis-Knöpfe (Form, Abstand, Schrift, Auswahl)', { skip }, async t => {
-  const s = await session(t, { loggedIn: false });
+  const s = await session(t, {});
   for (const w of [360, 412]) {
     await s.page.setViewportSize({ width: w, height: 900 });
     await s.page.click('label[for="c-perm"]');
@@ -994,11 +994,9 @@ test('[simuliert] Treffer merken: 🤔 legt die Stelle in „Funde“ (Vielleich
   assert.equal(s.funde.length, 0);
 });
 
-test('[simuliert] Treffer schon in Funde: Status sichtbar, Verschieben ändert nur den Status, Rückgängig löscht nicht; abgemeldet keine Knöpfe', { skip }, async t => {
-  const out = await session(t, { loggedIn: false });
+test('[simuliert] Treffer schon in Funde: Status sichtbar, Verschieben ändert nur den Status, Rückgängig löscht nicht', { skip }, async t => {
+  const out = await session(t, {});
   await manualSearch(out);
-  assert.equal(await out.page.locator('#job-cards button[data-mmove]').count(), 0, 'abgemeldet');
-  assert.ok(await out.page.locator('#job-cards button[data-desc]').count() > 0, 'Anzeigentext auch abgemeldet');
   const ref = await out.page.getAttribute('#job-cards .job-card[data-ref]', 'data-ref');   // sichtbarer Treffer
   const s = await session(t, { funde: [{ ...FUNDE[0], refnr: ref, status: 'erledigt' }] });
   await manualSearch(s);
@@ -1033,7 +1031,7 @@ test('[simuliert] Anzeigentext: auf Antippen geladen (einmal), nur als Text, Zei
   await s.page.click(`${c1} button[data-desc]`);
   assert.equal(await s.page.isVisible(`${c1} .desc`), false);
   await s.page.click(`${c1} button[data-desc]`);
-  assert.equal(s.detailReqs.length, 1); assert.equal(s.detailReqs[0].auth, null, 'ohne Anmeldedaten');
+  assert.equal(s.detailReqs.length, 1); assert.equal(s.detailReqs[0].auth, 'Bearer ' + SESSION, 'mit Anmeldung');
   s.detailFail = true;
   const refs = await s.page.$$eval('#job-cards .job-card[data-ref]', cs => cs.map(c => c.dataset.ref));
   const c2 = resultCard(refs[1]);
@@ -1346,4 +1344,27 @@ test('[simuliert] Anfahrt nur mit Anmeldung: Abmelden blendet sie aus und lösch
   assert.equal(await s.page.evaluate(() => localStorage.getItem('jobagent.home')), null);
   assert.ok(await s.page.locator('.job-card').count() > 0, 'Treffer bleiben'); assert.equal(auth.length, n, 'keine Abfrage mehr');
   assert.match(await s.page.innerText('.footer'), /OSRM[\s\S]*OpenStreetMap-Mitwirkende \(ODbL\)/);
+});
+
+test('[simuliert] Zugang: Speicher nicht erreichbar -> Sitzung bleibt, Hinweis mit „Erneut versuchen“; App bleibt zu', { skip }, async t => {
+  const s = await session(t, { meStatus: 503 });
+  assert.equal(await s.stored(), SESSION, 'nicht abgemeldet');
+  assert.equal(await s.visible('#btn-search'), false); assert.equal(await s.visible('#btn-login-retry'), true);
+  assert.match(await s.page.innerText('#login-text'), /Du bleibst angemeldet/);
+});
+
+test('[simuliert] Zugang: Suche und Anzeigentext senden die Anmeldung mit; läuft sie ab, erscheint die Anmeldekarte (keine Testjobs)', { skip }, async t => {
+  const s = await session(t, {});
+  const auth = []; let ok = true;
+  await s.page.route('**/api/ba-jobs*', r => { auth.push(r.request().headers().authorization);
+    return ok ? r.fallback() : r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Nicht angemeldet."}' }); });
+  await manualSearch(s);
+  assert.deepEqual([...new Set(auth)], ['Bearer ' + SESSION]);
+  await s.page.locator('#job-cards button[data-desc]').first().click(); await s.page.waitForTimeout(400);
+  assert.ok(s.detailReqs.length && s.detailReqs.every(x => x.auth === 'Bearer ' + SESSION));
+  ok = false;
+  await s.page.click('#btn-search'); await s.page.waitForTimeout(1200);
+  assert.equal(await s.stored(), null); assert.equal(await s.visible('#login-card'), true);
+  assert.equal(await s.visible('#btn-search'), false); assert.equal(await s.visible('#results-section'), false);
+  assert.equal(await s.visible('#loading-overlay'), false);
 });

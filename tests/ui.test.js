@@ -51,6 +51,13 @@ async function session(t, opts = {}) {
     const maxErgebnisse = u.searchParams.get('zeitarbeit') === 'false' ? 162 : 574;
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ergebnisliste: list, maxErgebnisse }) });
   });
+  // Die App ist nur mit Anmeldung nutzbar: angemeldet, aber ohne gespeicherte Suchen und Funde
+  const j = b => r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+  await page.route('**/api/auth*', j({ user: { uid: '42', name: 'Kai', isAdmin: true } }));
+  await page.route('**/api/searches*', j({ searches: [], max: 3 }));
+  await page.route('**/api/funde*', j({ funde: [] }));
+  await page.route('**/api/anfahrt*', j({ home: null }));
+  await page.addInitScript(() => { try { localStorage.setItem('jobagent.session', 's'.repeat(64)); } catch {} });
   t.after(async () => { await browser.close(); srv.close(); });
   // Filterbereich offen (Standard ist zu); eigene Tests prüfen das Zuklappen
   if (!s.filterClosed) await page.addInitScript(() => { try { localStorage.setItem('jobagent.filterOpen', '1'); } catch {} });

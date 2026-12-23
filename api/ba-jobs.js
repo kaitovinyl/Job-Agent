@@ -3,6 +3,8 @@
 // Löst das CORS-Problem: Browser ruft /api/ba-jobs auf (gleicher Origin),
 // diese Funktion ruft serverseitig die BA-API auf (kein Browser-CORS).
 
+const { requireUser } = require('./_lib/guard');
+
 const BA_API_BASE = 'https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs';
 const BA_API_KEY  = 'jobboerse-jobsuche';
 const TIMEOUT_MS  = 8000;
@@ -25,6 +27,8 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
+
+  if (!(await requireUser(req, res))) return;   // nur mit Anmeldung
 
   // Query-Parameter bereinigen und validieren
   const upstream = new URLSearchParams();

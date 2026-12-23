@@ -1,6 +1,7 @@
 // Einmalige Einrichtung: verbindet den Telegram-Bot mit dieser Seite (setzt den Webhook).
 // Aufruf im Browser:  https://<diese-Seite>/api/telegram-setup?key=<TELEGRAM_WEBHOOK_SECRET>
 const { getTelegram, getEnv } = require('./_lib/deps');
+const { alertAdmin } = require('./_lib/guard');
 const { safeEqual, baseUrl } = require('./_lib/accounts');
 
 module.exports = async function handler(req, res) {
@@ -11,7 +12,7 @@ module.exports = async function handler(req, res) {
   if (!/^[A-Za-z0-9_-]{16,256}$/.test(secret)) {
     return res.status(500).json({ error: 'TELEGRAM_WEBHOOK_SECRET fehlt oder ist ungültig (16–256 Zeichen, nur A–Z a–z 0–9 _ -).' });
   }
-  if (!safeEqual(String((req.query && req.query.key) || ''), secret)) return res.status(401).json({ error: 'Unauthorized' });
+  if (!safeEqual(String((req.query && req.query.key) || ''), secret)) { await alertAdmin('secret', req); return res.status(401).json({ error: 'Unauthorized' }); }
   try {
     const tg = getTelegram();
     const url = `${baseUrl(req)}/api/telegram`;

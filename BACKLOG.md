@@ -2,12 +2,11 @@
 
 Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 
-## Stellensuche nur mit Anmeldung
-- **Wunsch 23.12.26:** Künftig ist auch die manuelle Suche nur mit Anmeldung möglich (Anfahrt, Funde und automatische Suchen sind es schon).
-- **Betroffen:** `api/ba-jobs.js` und `api/ba-detail.js` (Sitzung prüfen wie in `api/anfahrt.js`), App zeigt ohne Anmeldung nur einen Hinweis
-  mit dem Weg zum Login (Telegram-Bot, /login). `api/jobs.js` ist ebenfalls offen, die App nutzt es nicht → prüfen und entfernen.
-- **Tests:** 7 Live-Tests rufen die Vorschau ohne Anmeldung auf. Umstellen: echte Antworten der Arbeitsagentur über die Schnittstelle lokal mit
-  Testsitzung prüfen, an der Vorschau nur noch „ohne Anmeldung → 401“. Die angemeldete Vorschau prüft der Nutzer kurz selbst.
+## ✅ Nur mit Anmeldung + Meldung bei fremden Zugriffen – 23.12.26
+- Alle Schnittstellen verlangen eine Sitzung (`api/_lib/guard.js`), die App zeigt ohne Anmeldung nur die Anmeldekarte. `api/jobs.js` entfernt (alt, ungenutzt, offen).
+- Telegram an den Admin: Aufruf ohne Anmeldung, falscher Anmeldelink, falsches Geheimwort (je Art höchstens alle 6 Std., nur echte Seite),
+  Unbekannte im Bot (je Person 1×/Tag), neue registrierte Person. An die Person selbst: jede neue Anmeldung. Keine IP-Adressen, nur Land.
+- Offen: „Alle Geräte abmelden“ (Sitzungen gelten 90 Tage; falls eine Anmeldung einmal nicht vom Nutzer stammt).
 
 ## Öffis in anderen Städten (statt BVG)
 - **Wunsch 23.12.26:** Falls später außerhalb von Berlin gesucht wird, eine andere Fahrplanauskunft nutzen.

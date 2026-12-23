@@ -1,6 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const handler = require('../api/ba-jobs.js');
+const { setDepsForTests } = require('../api/_lib/deps');
+const { accounts } = require('../api/_lib/accounts');
+const { fakeRedis } = require('./fake-redis');
+
+// Alle Aufrufe mit gültiger Sitzung; ohne Sitzung prüft guard.test.js
+const redis = fakeRedis();
+setDepsForTests({ redis, env: {} });
+const auth = (async () => { const a = accounts(redis); await a.createUser('1', 'A', true); return { authorization: 'Bearer ' + await a.createSession('1') }; })();
 
 // Simuliert: fetch zur BA wird gemockt, es geht kein Netzwerkverkehr raus.
 async function call(query, method = 'GET', fetchImpl) {
@@ -9,7 +17,7 @@ async function call(query, method = 'GET', fetchImpl) {
   global.fetch = fetchImpl || (async (u) => { upstream = String(u); return { status: 200, text: async () => '{"ok":1}' }; });
   const out = {};
   const res = { status(c) { out.code = c; return this; }, json(b) { out.body = b; return this; }, send(b) { out.body = b; return this; }, setHeader() {} };
-  try { await handler({ method, query }, res); } finally { global.fetch = orig; }
+  try { await handler({ method, query, headers: await auth }, res); } finally { global.fetch = orig; }
   return { code: out.code, body: out.body, upstream };
 }
 const qs = u => new URL(u).searchParams;

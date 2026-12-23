@@ -7,24 +7,26 @@ const PT_HOST = 'https://v6.bvg.transport.rest';   // die VBB-Variante antwortet
 const CAR_HOST = 'https://router.project-osrm.org';
 const HEADERS = { Accept: 'application/json', 'User-Agent': 'job-agent-pwa/1.0' };
 const TIMEOUT_MS = 8000;
+const PT_TIMEOUT_MS = 6000;   // gemessen 23.12.26: 0,3–4,5 s
+const PT_TRIES = 3;
 const RETRY_MS = 400;
 const PT_PARALLEL = 4;
 const PT_MAX_KM = 100;        // Luftlinie; weiter weg fragt niemand die BVG
 const MAX_TARGETS = 10;       // je Anfrage aus der App
 
-async function getJson(url, fetchImpl) {
+async function getJson(url, fetchImpl, timeout = TIMEOUT_MS) {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const t = setTimeout(() => ctrl.abort(), timeout);
   try {
     const r = await fetchImpl(url, { headers: HEADERS, signal: ctrl.signal });
     if (!r.ok) throw new Error(`Antwort ${r.status}`);
     return await r.json();
   } finally { clearTimeout(t); }
 }
-async function ptJson(path, fetchImpl) {
-  try { return await getJson(PT_HOST + path, fetchImpl); } catch {   // seltene Aussetzer: kurz warten, ein zweiter Versuch
+async function ptJson(path, fetchImpl) {   // einzelne Abfragen bleiben hängen, ein neuer Versuch geht meist sofort durch
+  for (let n = 1; ; n++) {
+    try { return await getJson(PT_HOST + path, fetchImpl, PT_TIMEOUT_MS); } catch (e) { if (n >= PT_TRIES) throw e; }
     await new Promise(r => setTimeout(r, RETRY_MS));
-    return getJson(PT_HOST + path, fetchImpl);
   }
 }
 

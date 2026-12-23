@@ -2,6 +2,13 @@
 
 Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 
+## ✅ Anfahrt ab Abfahrtsort – 23.12.26
+- Auto + km: OSRM (router.project-osrm.org, frei, nur sparsam/nicht kommerziell, ohne Stau). BVG + Adresssuche: v6.bvg.transport.rest
+  (frei, 100 Anfragen/Min., privat betrieben, einzelne Abfragen hängen → 3 Versuche). VBB-Variante antwortete nicht.
+- Highlight „kurze Anfahrt“: BVG ≤ 35 Min. oder Auto ≤ 15 Min. (`NEAR_PT_MIN`/`NEAR_CAR_MIN` in `filters.js`), ersetzt „nah“.
+- BA-Lage (100 Stellen Berlin): alle mit Koordinaten, 69 mit Straße, 7 nur „Berlin“ (Ortsmitte → kein Highlight).
+- Offen: ältere Funde haben keine Lage gespeichert → keine Anfahrt.
+
 ## ⏰ Datenschutz bei Nutzung durch Freunde
 - **Erinnerung fällig:** erst, wenn der Nutzer jemanden einladen bzw. testen lassen will. Vorher NICHT erwähnen
   (Wunsch des Nutzers 11.12.26: „wird lange dauern“).

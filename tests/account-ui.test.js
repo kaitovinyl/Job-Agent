@@ -186,7 +186,7 @@ test('[simuliert] Übergabe: Speichern schickt Suchmaske + alle Filter + Name + 
   await s.page.fill('#exclude-words', ' Vertrieb, Lager* ,,');
   await s.page.waitForTimeout(400);
   await s.page.click('#btn-save-auto');
-  assert.equal(await s.visible('#save-panel'), true);
+  assert.equal(await s.visible('#save-panel'), true); assert.equal(await s.page.innerText('#sv-title'), '🤖 Neue automatische Suche');
   await s.page.fill('#sv-name', 'Elektro Ulm'); await s.page.fill('#sv-wish', 'SPS, KNX');
   await s.page.click('#sv-ok'); await s.page.waitForTimeout(400);
   const post = s.calls.find(c => c.path === 'searches' && c.method === 'POST');
@@ -226,7 +226,7 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
     assert.equal(await s.page.evaluate(id => document.getElementById(id)?.checked, 't-' + k), v, k);
   assert.equal(await s.visible('#edit-banner'), true);
   assert.match(await s.page.innerText('#edit-name'), /Mechaniker MUC/);
-  assert.equal(await s.page.innerText('#btn-save-auto'), 'Änderungen speichern');
+  assert.equal(await s.page.innerText('#btn-save-auto'), 'Suche „Mechaniker MUC“ speichern');
   // Bearbeiten lädt keine Treffer; erst „Jobs finden“ sucht mit den geladenen Werten
   assert.equal(s.baReqs.length, 0, 'Bearbeiten darf nicht automatisch suchen');
   await s.page.click('#btn-search'); await s.page.waitForTimeout(800);
@@ -236,6 +236,10 @@ test('[simuliert] Bearbeiten: lädt Werte in Maske und Filter, sucht damit, spei
   assert.equal(last.get('veroeffentlichtseit'), '7', '3 Tage → BA-Stufe 7');
 
   await s.page.fill('#loc', 'Ingolstadt');
+  await s.page.click('#btn-save-auto');
+  assert.equal(await s.page.innerText('#sv-title'), '🤖 Automatische Suche „Mechaniker MUC“ ändern');
+  assert.equal(await s.visible('#btn-save-auto'), false, 'nie zwei Speichern-Knöpfe zugleich');
+  await s.page.click('#sv-cancel'); assert.equal(await s.visible('#btn-save-auto'), true, 'Abbrechen bringt den Knopf zurück');
   await s.page.click('#btn-save-auto');
   assert.equal(await s.page.inputValue('#sv-name'), 'Mechaniker MUC');
   assert.equal(await s.page.inputValue('#sv-wish'), 'SPS, Hydraulik');
@@ -1284,6 +1288,7 @@ test('[simuliert] Anfahrt: Abfahrtsort suchen/antippen/merken, Zeiten auf Treffe
   assert.equal(await s.page.locator('.fund__way').count(), 0, 'ohne Abfahrtsort keine Anfahrt');
   await s.page.fill('#home-q', 'Alexanderplatz 1'); await s.page.press('#home-q', 'Enter');
   await s.page.click('#home-list button'); await s.page.waitForTimeout(300);
+  assert.equal(await s.visible('#home-saved'), true, 'Bestätigung');
   assert.deepEqual(saved, place); assert.equal(await s.page.innerText('#home-label'), place.label, 'Text entschärft');
   assert.equal(await s.visible('#home-edit'), false);
   const card = ref => s.page.locator(`.fund[data-ref="${ref}"]`);
@@ -1308,4 +1313,16 @@ test('[simuliert] Anfahrt: Abfahrtsort suchen/antippen/merken, Zeiten auf Treffe
   await s.page.click('#home-clear'); await s.page.waitForTimeout(300);
   assert.equal(saved, null); assert.equal(await s.page.locator('.fund__way').count(), 0);
   assert.equal(await s.page.evaluate(() => localStorage.getItem('jobagent.home')), null);
+});
+
+test('[simuliert] Abfahrtsort: „✓ gespeichert“ nur, wenn das Konto ihn wirklich angenommen hat', { skip }, async t => {
+  const s = await session(t, {});
+  await s.page.route('**/api/anfahrt*', r => {
+    const q = r.request(), ok = b => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+    if (q.url().includes('q=')) return ok({ places: [{ label: 'Ort', lat: 52.5, lon: 13.4 }] });
+    return q.method() === 'PUT' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' }) : ok({ home: null });
+  });
+  await s.page.fill('#home-q', 'Ort 1'); await s.page.click('#home-find'); await s.page.click('#home-list button'); await s.page.waitForTimeout(300);
+  assert.equal(await s.visible('#home-saved'), false);
+  assert.match(await s.page.innerText('#home-msg'), /Nur auf diesem Gerät/);
 });

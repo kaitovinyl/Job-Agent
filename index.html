@@ -466,6 +466,7 @@
     .save-panel { margin-top: var(--space-sm); padding: var(--space-md); background: var(--bg-surface);
       border: 1px solid var(--border); border-radius: var(--radius-md); }
     .save-panel .input-field { padding-left: 12px; margin-bottom: var(--space-sm); }
+    .save-panel__title { font-weight: 600; margin-bottom: var(--space-sm); overflow-wrap: anywhere; }
     .save-panel .hint { font-size: .8125rem; color: var(--text-muted); margin: -4px 0 var(--space-sm); }
     .row-btns { display: flex; gap: var(--space-sm); }
     .row-btns > button { flex: 1 1 0; min-width: 0; margin-top: 0; }
@@ -729,7 +730,7 @@
   <!-- ========== SUCHKARTE ========== -->
   <section class="search-card" id="search-card">
     <div class="edit-banner" id="edit-banner" hidden>
-      <span>Du bearbeitest: <strong id="edit-name"></strong><br><small>Ändern, mit „Jobs finden“ prüfen, dann „Änderungen speichern“.</small></span>
+      <span>Du bearbeitest: <strong id="edit-name"></strong><br><small>Ändern, mit „Jobs finden“ prüfen, dann unten die Suche speichern.</small></span>
       <button class="link-btn" id="btn-edit-cancel" type="button">Abbrechen</button>
     </div>
     <div class="input-group">
@@ -774,9 +775,10 @@
         <button class="link-btn" id="home-change" type="button">Ändern</button>
         <button class="link-btn" id="home-clear" type="button">Entfernen</button>
       </div>
+      <p class="hint home-hint" id="home-saved" hidden>✓ gespeichert, gilt für alle Suchen</p>
       <div id="home-edit">
         <div class="home-row">
-          <input class="input-field" type="text" id="home-q" maxlength="120" placeholder="Straße Nr., Berlin oder Haltestelle" autocomplete="off" />
+          <input class="input-field" type="text" id="home-q" maxlength="120" placeholder="Straße oder Haltestelle" autocomplete="off" />
           <button class="btn-secondary" id="home-find" type="button">Suchen</button>
         </div>
         <p class="form-msg" id="home-msg" aria-live="polite"></p>
@@ -788,11 +790,12 @@
     <button class="btn-primary" id="btn-search">Jobs finden</button>
     <button class="btn-secondary" id="btn-save-auto" type="button" hidden>Als automatische Suche speichern</button>
     <div class="save-panel" id="save-panel" hidden>
+      <p class="save-panel__title" id="sv-title"></p>
       <label class="input-label" for="sv-name">Name der Suche</label>
       <input class="input-field" id="sv-name" type="text" maxlength="40" placeholder="z. B. Mechaniker München" autocomplete="off" />
       <label class="input-label" for="sv-wish">Wunschwörter (für Highlights)</label>
       <input class="input-field" id="sv-wish" type="text" placeholder="z. B. SPS, Hydraulik" autocomplete="off" />
-      <p class="hint">Mit Komma trennen. Gespeichert werden Suchbegriff, Ort, Umkreis und alle Filter wie gerade eingestellt.</p>
+      <p class="hint">Mit Komma trennen. Gespeichert werden Suchbegriff, Ort, Umkreis und alle Filter wie gerade eingestellt. Der Abfahrtsort gehört nicht dazu, er wird schon beim Antippen gespeichert.</p>
       <div class="row-btns">
         <button class="btn-secondary" id="sv-cancel" type="button">Abbrechen</button>
         <button class="btn-primary" id="sv-ok" type="button">Speichern</button>
@@ -2172,11 +2175,11 @@ async function apiCall(path, { method = 'GET', body, auth = true } = {}) {
 function renderAccount() {
   const on = !!account;
   $id('account-bar').hidden = !on;
-  $id('btn-save-auto').hidden = !on;
+  syncSaveBtn();
   $id('auto-card').hidden = !on;
   $id('funde-card').hidden = !on;
   if (on) $id('account-name').textContent = account.name;
-  else { $id('save-panel').hidden = true; setEditing(null); }
+  else { closeSavePanel(); setEditing(null); }
   refreshResultFoots();
 }
 
@@ -2244,7 +2247,7 @@ function setEditing(s) {
   editingId = s ? s.id : null;
   $id('edit-banner').hidden = !s;
   if (s) $id('edit-name').textContent = s.name;
-  $id('btn-save-auto').textContent = s ? 'Änderungen speichern' : 'Als automatische Suche speichern';
+  $id('btn-save-auto').textContent = s ? `Suche „${s.name}“ speichern` : 'Als automatische Suche speichern';
 }
 
 // Lädt eine gespeicherte Suche in Suchmaske und Filter (wie von Hand eingestellt)
@@ -2265,12 +2268,16 @@ function loadIntoForm(s) {
   updateFilterSummary();
 }
 
+// Offenes Fenster ersetzt den Knopf darüber, damit nie zwei Speichern-Knöpfe zugleich zu sehen sind
+function syncSaveBtn() { $id('btn-save-auto').hidden = !account || !$id('save-panel').hidden; }
+function closeSavePanel() { $id('save-panel').hidden = true; syncSaveBtn(); }
 function openSavePanel() {
   const s = editingId && autoSearches.find(x => x.id === editingId);
   $id('sv-name').value = s ? s.name : '';
   $id('sv-wish').value = s ? s.wishWords.join(', ') : '';
   $id('sv-msg').textContent = ''; $id('sv-msg').className = 'form-msg';
-  $id('save-panel').hidden = false;
+  $id('sv-title').textContent = s ? `🤖 Automatische Suche „${s.name}“ ändern` : '🤖 Neue automatische Suche';
+  $id('save-panel').hidden = false; syncSaveBtn();
   $id('sv-name').focus();
 }
 
@@ -2281,7 +2288,7 @@ async function saveAutoSearch() {
   try {
     if (editingId) await apiCall(`/api/searches?id=${encodeURIComponent(editingId)}`, { method: 'PUT', body });
     else await apiCall('/api/searches', { method: 'POST', body });
-    $id('save-panel').hidden = true;
+    closeSavePanel();
     setEditing(null);
     await loadAutoSearches();
     $id('auto-msg').textContent = 'Gespeichert.'; $id('auto-msg').className = 'form-msg';
@@ -2301,7 +2308,7 @@ async function onAutoListClick(e) {
   const act = btn.dataset.act;
   if (act === 'edit') {
     loadIntoForm(s); setEditing(s); setFilterOpen(true);
-    $id('save-panel').hidden = true;
+    closeSavePanel();
     // Nur Maske und Filter füllen; Treffer erst, wenn „Jobs finden“ getippt wird
     $id('search-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
@@ -2358,9 +2365,9 @@ $id('btn-logout').addEventListener('click', async () => {
 $id('btn-save-auto').addEventListener('click', openSavePanel);
 // Aufgeklappte Menüs (Konto, Darstellung) schließen, sobald man woanders hintippt
 document.addEventListener('click', e => { for (const m of [$id('account-bar'), $id('theme-menu')]) if (m.open && !m.contains(e.target)) m.open = false; });
-$id('sv-cancel').addEventListener('click', () => { $id('save-panel').hidden = true; });
+$id('sv-cancel').addEventListener('click', () => { closeSavePanel(); });
 $id('sv-ok').addEventListener('click', saveAutoSearch);
-$id('btn-edit-cancel').addEventListener('click', () => { setEditing(null); $id('save-panel').hidden = true; });
+$id('btn-edit-cancel').addEventListener('click', () => { setEditing(null); closeSavePanel(); });
 $id('auto-list').addEventListener('click', onAutoListClick);
 
 // ---------- Abfahrtsort: von Hand eingeben, Treffer antippen; Gerät + (angemeldet) Konto für die automatische Suche ----------
@@ -2370,7 +2377,7 @@ function applyHome(h) {
   home = h;
   ways.clear(); wayQueue.clear();
   try { if (h) localStorage.setItem(HOME_KEY, JSON.stringify(h)); else localStorage.removeItem(HOME_KEY); } catch { /* privat */ }
-  $id('home-set').hidden = !h; $id('home-edit').hidden = !!h;
+  $id('home-set').hidden = !h; $id('home-edit').hidden = !!h; $id('home-saved').hidden = !h;
   $id('home-label').textContent = h ? h.label : '';
   $id('home-list').innerHTML = '';
   if (state.hasSearched) renderResults();
@@ -2379,14 +2386,15 @@ function applyHome(h) {
 async function chooseHome(h) {
   applyHome(h); homeMsg();
   if (!account) return;
-  try { await apiCall('/api/anfahrt', h ? { method: 'PUT', body: h } : { method: 'DELETE' }); }
+  $id('home-saved').hidden = true;   // erst nach Bestätigung vom Konto
+  try { await apiCall('/api/anfahrt', h ? { method: 'PUT', body: h } : { method: 'DELETE' }); if (home === h) $id('home-saved').hidden = !h; }
   catch { $id('home-edit').hidden = false; homeMsg('Nur auf diesem Gerät geändert – die automatische Suche nutzt noch den alten Stand. Bitte erneut versuchen.', true); }
 }
 async function syncHome() {   // nach der Anmeldung: Konto hat Vorrang, sonst den Ort dieses Geräts ins Konto übernehmen
   try {
     const h = (await apiCall('/api/anfahrt')).home;
     if (h) { if (JSON.stringify(h) !== JSON.stringify(home)) applyHome(h); } else if (home) await apiCall('/api/anfahrt', { method: 'PUT', body: home });
-  } catch { /* Anfahrt funktioniert auch nur mit dem Gerätestand */ }
+  } catch { $id('home-saved').hidden = true; /* Anfahrt funktioniert auch nur mit dem Gerätestand */ }
 }
 let homeHits = [];
 async function findHome() {

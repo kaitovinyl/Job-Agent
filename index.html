@@ -781,7 +781,7 @@
         </div>
         <p class="form-msg" id="home-msg" aria-live="polite"></p>
         <div class="home-list" id="home-list"></div>
-        <p class="hint home-hint">Zum Berechnen geht der Ort an die BVG-Auskunft (transport.rest) und OSRM (Auto).</p>
+        <p class="hint home-hint">Zum Berechnen geht der Ort an die Fahrplanauskunft (transport.rest) und OSRM (Auto).</p>
       </div>
     </div>
 
@@ -1489,7 +1489,7 @@ function escHtml(v) {
 }
 const httpUrl = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : 'https://www.arbeitsagentur.de/jobsuche/');
 
-// ---------- Anfahrt ab Abfahrtsort (Auto + BVG) ----------
+// ---------- Anfahrt ab Abfahrtsort (Auto + Öffis) ----------
 let home = null;                // { label, lat, lon }
 const ways = new Map();         // Referenznummer -> { car, pt, prec } | { error } (gilt für den aktuellen Abfahrtsort)
 function wayChips(c) {
@@ -1498,7 +1498,7 @@ function wayChips(c) {
   const near = JobFilters.commuteNear(c);
   const chip = (t, ok, title) => `<span class="chip${ok ? ' chip--ok' : ''}" title="${title}">${t}</span>`;
   return (c.car ? chip(`🚗 ${escHtml(c.car.min)} min · ${escHtml(String(c.car.km).replace('.', ','))} km`, near.car, 'Auto, ohne Verkehrslage') : c.carErr ? retry('🚗 Auto') : '')
-    + (c.pt ? chip(`🚇 BVG ${escHtml(c.pt.min)} min`, near.pt, 'BVG von Tür zu Tür, Ankunft werktags 8 Uhr') : c.ptErr ? retry('🚇 BVG') : '')
+    + (c.pt ? chip(`🚌 ${escHtml(c.pt.min)} min`, near.pt, 'Öffis von Tür zu Tür, Ankunft werktags 8 Uhr') : c.ptErr ? retry('🚌 Öffis') : '')
     + (near.any ? '<span class="chip chip--ok way-near">kurze Anfahrt</span>' : '')
     + (c.prec !== 'strasse' ? chip(c.prec === 'plz' ? 'Lage ungefähr' : 'nur Ortsmitte bekannt', false, 'Die Anzeige nennt keine Straße') : '');
 }

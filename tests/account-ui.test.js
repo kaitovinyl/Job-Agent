@@ -1288,11 +1288,12 @@ test('[simuliert] Anfahrt: Abfahrtsort suchen/antippen/merken, Zeiten auf Treffe
   assert.equal(await s.visible('#home-edit'), false);
   const card = ref => s.page.locator(`.fund[data-ref="${ref}"]`);
   await card('W-1').scrollIntoViewIfNeeded(); await s.page.waitForTimeout(500);
-  assert.match(await card('W-1').innerText(), /22 min[\s\S]*BVG: nochmal versuchen/, 'Aussetzer wird gezeigt');
+  assert.match(await card('W-1').innerText(), /22 min[\s\S]*🚌 Öffis: nochmal versuchen/, 'Aussetzer wird gezeigt');
   ptDown = false; await card('W-1').locator('[data-way-retry]').click(); await s.page.waitForTimeout(400);
-  assert.equal(await card('W-1').locator('.fund__way').innerText().then(x => x.replace(/\s+/g, ' ')), '🚗 22 min · 14,2 km 🚇 BVG 31 min');
-  assert.deepEqual(await card('W-1').locator('.fund__way .chip--ok:visible').allInnerTexts(), ['🚇 BVG 31 min']);
+  assert.equal(await card('W-1').locator('.fund__way').innerText().then(x => x.replace(/\s+/g, ' ')), '🚗 22 min · 14,2 km 🚌 31 min');
+  assert.deepEqual(await card('W-1').locator('.fund__way .chip--ok:visible').allInnerTexts(), ['🚌 31 min']);
   assert.doesNotMatch(await card('W-1').innerText(), /77 km/);
+  assert.doesNotMatch(await s.page.innerText('body'), /BVG/, 'keine feste Stadt in der Oberfläche');
   assert.match(await card('W-2').innerText(), /19 min · 7,5 km[\s\S]*Lage ungefähr/);
   assert.equal(calls.some(c => c.body && c.body.to && c.body.to.some(x => x.ref === 'W-2')), false, 'schon berechnete nicht erneut abfragen');
   assert.match(await card('W-3').innerText(), /99 km/, 'ohne Lage: BA-Entfernung bleibt');

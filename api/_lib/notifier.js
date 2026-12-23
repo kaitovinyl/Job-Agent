@@ -64,7 +64,7 @@ const HL_LABEL = { neu: 'neu', nah: 'nah', anfahrt: 'kurze Anfahrt', wunschwort:
 // Sortierung innerhalb der Highlights: je kürzer der Weg, desto weiter oben (unbekannt/nur Ortsmitte ans Ende)
 const commuteMin = c => (c && c.prec !== 'ort' ? (c.pt || c.car || { min: Infinity }).min : Infinity);
 const byCommute = (a, b) => { const x = commuteMin(a.commute), y = commuteMin(b.commute); return x === y ? 0 : x - y; };
-const commuteText = c => (c ? [c.car && `🚗 ${c.car.min} min (${String(c.car.km).replace('.', ',')} km)`, c.pt && `🚇 ${c.pt.min} min`].filter(Boolean).join(' · ') : '');
+const commuteText = c => (c ? [c.car && `🚗 ${c.car.min} min (${String(c.car.km).replace('.', ',')} km)`, c.pt && `🚌 ${c.pt.min} min`].filter(Boolean).join(' · ') : '');
 
 function buildMessage(search, funde, { appUrl, now, otherNames = {} }) {
   const sorted = [...funde].sort((a, b) => (b.hl - a.hl) || (a.hl ? byCommute(a, b) : 0) || String(b.publishedAt).localeCompare(String(a.publishedAt)));

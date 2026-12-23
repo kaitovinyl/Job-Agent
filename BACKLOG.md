@@ -2,6 +2,12 @@
 
 Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 
+## Öffis in anderen Städten (statt BVG)
+- **Wunsch 23.12.26:** Falls später außerhalb von Berlin gesucht wird, eine andere Fahrplanauskunft nutzen.
+- **Stand:** Oberfläche und gespeicherte Daten sind neutral (🚌, Feld `pt`). An die BVG gebunden sind nur `PT_HOST`, `findPlaces`
+  (auch die Adresssuche!) und `ptTime` in `api/_lib/anfahrt.js`. Das Auto (OSRM) gilt schon überall.
+- **Nächster Schritt:** freie deutschlandweite Auskunft messen (Kandidat: Transitous, nicht geprüft), sonst je Region umschalten.
+
 ## ✅ Anfahrt ab Abfahrtsort – 23.12.26
 - Auto + km: OSRM (router.project-osrm.org, frei, nur sparsam/nicht kommerziell, ohne Stau). BVG + Adresssuche: v6.bvg.transport.rest
   (frei, 100 Anfragen/Min., privat betrieben, einzelne Abfragen hängen → 3 Versuche). VBB-Variante antwortete nicht.

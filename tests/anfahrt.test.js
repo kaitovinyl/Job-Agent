@@ -121,7 +121,7 @@ test('[simuliert] Automatischer Lauf: Anfahrt in Fund und Nachricht, kürzester 
   assert.deepEqual(r.funde.KURZ.highlights, ['neu', 'anfahrt']); assert.equal(r.funde.KURZ.hl, true); assert.equal(r.funde.FERN.hl, false);
   assert.equal(r.funde.KURZ.commute.from, '52.5219,13.4132'); assert.equal(r.funde.KURZ.geo.lat, 52.45);
   assert.ok(r.text.indexOf('Stelle KURZ') < r.text.indexOf('Stelle WEIT') && r.text.indexOf('Stelle WEIT') < r.text.indexOf('Stelle FERN'), r.text);
-  assert.match(r.text, /🚗 45 min \(9,5 km\) · 🚇 12 min/); assert.match(r.text, /kurze Anfahrt/); assert.doesNotMatch(r.text, /· 20 km/);
+  assert.match(r.text, /🚗 45 min \(9,5 km\) · 🚌 12 min/); assert.match(r.text, /kurze Anfahrt/); assert.doesNotMatch(r.text, /· 20 km/);
   const x = await run(async () => { throw new Error('aus'); });
   assert.equal(Object.keys(x.funde).length, 3); assert.equal(x.funde.KURZ.commute, undefined); assert.match(x.text, /· 20 km/);
   let asked = false; await run(async () => { asked = true; return new Map(); }, null); assert.equal(asked, false, 'ohne Abfahrtsort keine Abfrage');

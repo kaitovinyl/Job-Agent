@@ -40,7 +40,9 @@ const site = (async () => {
   try {
     const r = await fetch(`${BASE}/`, { redirect: 'manual' });
     if (r.status !== 200) return `NICHT TESTBAR: HTTP ${r.status} (Vercel-Login oder Seite fehlt)`;
-    return (await r.text()) === require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8') ? false : 'NICHT TESTBAR: Vorschau zeigt noch einen anderen Stand (erst nach dem Hochladen prüfbar)';
+    // nur das Haupt-Skript vergleichen: Vercel fügt in Vorschauen eigenen Code in die Seite ein
+    const main = h => [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(x => x.includes('function renderResults'));
+    return main(await r.text()) === main(require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8')) ? false : 'NICHT TESTBAR: Vorschau zeigt noch einen anderen Stand (erst nach dem Hochladen prüfbar)';
   } catch (e) { return `NICHT TESTBAR: Verbindung fehlgeschlagen (${e.cause?.code || e.message})`; }
 })();
 

@@ -1367,4 +1367,5 @@ test('[simuliert] Zugang: Suche und Anzeigentext senden die Anmeldung mit; läuf
   assert.equal(await s.stored(), null); assert.equal(await s.visible('#login-card'), true);
   assert.equal(await s.visible('#btn-search'), false); assert.equal(await s.visible('#results-section'), false);
   assert.equal(await s.visible('#loading-overlay'), false);
+  assert.equal(await s.page.evaluate('state.dataSource'), 'real', 'keine Testjobs untergeschoben');
 });

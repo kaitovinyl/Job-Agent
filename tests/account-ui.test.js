@@ -12,7 +12,7 @@ let chromium = null;
 try { ({ chromium } = require('playwright')); } catch { /* nicht installiert */ }
 const skip = chromium ? false : 'Playwright nicht installiert';
 
-const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'));
+const HTML = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'));
 const FILTERS_JS = fs.readFileSync(path.join(__dirname, '..', 'filters.js'));
 const SESSION = 's'.repeat(64);
 const TOGGLE = k => `[data-toggle="${k}"] .toggle-switch`;
@@ -111,52 +111,25 @@ async function session(t, { loggedIn = true, searches = [], url = '/', meStatus 
   t.after(async () => { await browser.close(); srv.close(); });
 
   const base = `http://localhost:${srv.address().port}`;
-  if (loggedIn) await page.addInitScript(v => { try { localStorage.setItem('jobagent.session', v); } catch {} }, SESSION);
+  if (loggedIn) await page.addInitScript(v => { try { if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t', '1'); localStorage.setItem('app.session', v); } } catch {} }, SESSION);   // nur beim ersten Laden
   // Filterbereich offen (Standard ist zu); eigene Tests prüfen das Zuklappen
   if (!s.filterClosed) await page.addInitScript(() => { try { localStorage.setItem('jobagent.filterOpen', '1'); } catch {} });
   await page.goto(base + url);
   await page.waitForTimeout(400);
   s.visible = sel => page.isVisible(sel);
   s.openAuto = async () => { if (!(await page.evaluate(() => document.getElementById('auto-card').open))) await page.click('#auto-card summary'); };
-  s.stored = () => page.evaluate(() => localStorage.getItem('jobagent.session'));
+  s.stored = () => page.evaluate(() => localStorage.getItem('app.session'));
   return s;
 }
 
 test('[simuliert] Konto: Abgemeldet -> keine Konto-Teile sichtbar, keine Anfrage an /api/auth oder /api/searches', { skip }, async t => {
   const s = await session(t, { loggedIn: false });
-  for (const sel of ['#account-bar', '#btn-login', '#btn-login-retry', '#btn-save-auto', '#auto-card', '#funde-card', '#edit-banner', '#save-panel', '#search-card', '#btn-search', '#filter-card', '#results-section'])
+  for (const sel of ['#account-bar', '#btn-login-retry', '#btn-save-auto', '#auto-card', '#funde-card', '#edit-banner', '#save-panel', '#search-card', '#btn-search', '#filter-card', '#results-section'])
     assert.equal(await s.visible(sel), false, sel);
   assert.equal(s.calls.length, 0);
   // Fremde sehen nur einen neutralen Satz: kein Name, kein Zweck, keine Quellen, keine Themen
   assert.equal((await s.page.innerText('body')).trim(), 'Diese Seite ist privat. Zugang nur mit persönlichem Link.');
   assert.equal(await s.page.title(), 'Privat'); assert.equal(await s.visible('#theme-menu'), false); assert.equal(await s.visible('.footer'), false);
-});
-
-test('[simuliert] Konto: Login-Link wird erst beim Tippen eingelöst, Sitzung gespeichert, Link aus Adresse entfernt', { skip }, async t => {
-  const s = await session(t, { loggedIn: false, url: '/?login=gutertoken' });
-  assert.equal(await s.visible('#login-card'), true);
-  assert.equal(s.calls.length, 0, 'kein automatisches Einlösen');
-  await s.page.click('#btn-login'); await s.page.waitForTimeout(400);
-  const login = s.calls.find(c => c.action === 'login');
-  assert.equal(login.method, 'POST');
-  assert.deepEqual(JSON.parse(login.body), { token: 'gutertoken' });
-  assert.equal(login.auth, null);
-  assert.equal(await s.stored(), SESSION);
-  assert.equal(new URL(s.page.url()).search, '');
-  assert.equal(await s.visible('#login-card'), false);
-  assert.equal(await s.visible('#account-bar'), true);
-  assert.match(await s.page.textContent('#account-name'), /Kai/);
-  assert.match(await s.page.textContent('.account-pop'), /\/abmelden/);
-  assert.equal(await s.visible('#btn-save-auto'), true);
-  assert.ok(s.calls.some(c => c.path === 'searches' && c.method === 'GET'));
-});
-
-test('[simuliert] Konto: Ungültiger Login-Link -> Fehlermeldung, keine Sitzung', { skip }, async t => {
-  const s = await session(t, { loggedIn: false, url: '/?login=falsch' });
-  await s.page.click('#btn-login'); await s.page.waitForTimeout(400);
-  assert.match(await s.page.innerText('#login-msg'), /ungültig/);
-  assert.equal(await s.stored(), null);
-  assert.equal(await s.visible('#account-bar'), false);
 });
 
 test('[simuliert] Konto: Abgelaufene Sitzung (401) wird gelöscht, Ansicht bleibt wie abgemeldet', { skip }, async t => {
@@ -1345,9 +1318,9 @@ test('[simuliert] Anfahrt nur mit Anmeldung: Abmelden blendet sie aus und lösch
   await s.page.evaluate(() => document.getElementById('btn-logout').click()); await s.page.waitForTimeout(500);
   assert.equal(await s.visible('#home-group'), false); assert.equal(await s.page.locator('.fund__way').count(), 0);
   assert.equal(await s.page.evaluate(() => localStorage.getItem('jobagent.home')), null);
-  assert.ok(await s.page.locator('.job-card').count() > 0, 'Treffer bleiben'); assert.equal(auth.length, n, 'keine Abfrage mehr');
+  assert.equal(await s.page.locator('.job-card').count(), 0, 'nichts bleibt im Speicher der Seite'); assert.equal(auth.length, n, 'keine Abfrage mehr');
   assert.equal((await s.page.innerText('body')).trim(), 'Diese Seite ist privat. Zugang nur mit persönlichem Link.'); assert.equal(await s.page.title(), 'Privat');
-  await s.page.reload(); await s.page.evaluate(k => localStorage.setItem('jobagent.session', k), SESSION); await s.page.reload(); await s.page.waitForTimeout(400);
+  await s.page.reload(); await s.page.evaluate(k => localStorage.setItem('app.session', k), SESSION); await s.page.reload(); await s.page.waitForTimeout(400);
   assert.equal(await s.page.title(), 'Job-Agent');
   assert.match(await s.page.innerText('.footer'), /OSRM[\s\S]*OpenStreetMap-Mitwirkende \(ODbL\)/);
 });

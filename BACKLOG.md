@@ -2,6 +2,10 @@
 
 Gesammelte Ideen, die bewusst noch nicht umgesetzt sind. Neue Einträge oben.
 
+## ✅ Programmcode nur mit Anmeldung – 24.12.26
+- `public/index.html` (kleine neutrale Startseite) lädt die App über `api/app.js`; alles andere ist nicht mehr abrufbar.
+- **Offen (nur Nutzer):** GitHub-Projekt auf privat stellen (war bis 24.12.26 öffentlich), alte Vercel-Stände schützen, neutrale Adresse.
+
 ## ✅ Nur mit Anmeldung + Meldung bei fremden Zugriffen – 23.12.26
 - Alle Schnittstellen verlangen eine Sitzung (`api/_lib/guard.js`), die App zeigt ohne Anmeldung nur die Anmeldekarte. `api/jobs.js` entfernt (alt, ungenutzt, offen).
 - Telegram an den Admin: Aufruf ohne Anmeldung, falscher Anmeldelink, falsches Geheimwort (je Art höchstens alle 6 Std., nur echte Seite),

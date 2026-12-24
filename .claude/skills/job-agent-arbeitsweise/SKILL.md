@@ -23,7 +23,7 @@ Der Nutzer hat keine Programmierkenntnisse und arbeitet meist am Android-Handy. 
 - Kritisch sein: eigene Aussagen und Ergebnisse vor der Ausgabe prüfen. Nichts behaupten, was nicht
   getestet ist. Nicht Geprüftes ausdrücklich als „nicht geprüft" nennen.
 - Erst untersuchen, dann nur das Notwendige ändern. Keine Refactorings, kein Redesign ohne triftigen Grund.
-- Bestehende Architektur beibehalten (einzelne `index.html`, Vercel-Funktionen in `api/`, keine Frameworks).
+- Bestehende Architektur beibehalten (App in `app/index.html`, ausgeliefert nur mit Anmeldung über `api/app.js`; öffentlich ist allein `public/index.html` ohne jeden Hinweis auf Zweck oder Quellen; Vercel-Funktionen in `api/`, keine Frameworks).
 
 ## Tests
 - Nach jeder Codeänderung `node tests/run.js` ausführen, Fehler selbst beheben, erneut testen.

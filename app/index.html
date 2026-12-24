@@ -705,9 +705,7 @@
   <!-- ========== KONTO / ANMELDUNG ========== -->
   <section class="search-card" id="login-card">
     <p id="login-text">Anmeldung wird geprüft …</p>
-    <button class="btn-primary" id="btn-login" type="button" style="margin-top: var(--space-md)" hidden>Anmelden</button>
     <button class="btn-secondary" id="btn-login-retry" type="button" hidden>Erneut versuchen</button>
-    <p class="form-msg" id="login-msg" aria-live="polite"></p>
   </section>
 
   <!-- ========== FUNDE (vom Benachrichtigungsdienst) ========== -->
@@ -2126,10 +2124,10 @@ document.getElementById('btn-search').addEventListener('click', triggerSearch);
 
 /* ======================================================
  * 13a. KONTO, ANMELDUNG UND AUTOMATISCHE SUCHEN
- *      Anmeldung über Einmal-Link aus dem Telegram-Bot (?login=...).
- *      Der Link wird erst beim Tippen auf "Anmelden" eingelöst (POST), nie automatisch.
+ *      Anmelden und Laden der App: public/index.html (öffentlich) und api/app.js (nur mit Sitzung).
  * ====================================================== */
-const SESSION_KEY = 'jobagent.session';
+const SESSION_KEY = 'app.session';   // neutraler Name: steht auch in der öffentlichen Startseite
+try { const old = localStorage.getItem('jobagent.session'); if (old) { if (!localStorage.getItem(SESSION_KEY)) localStorage.setItem(SESSION_KEY, old); localStorage.removeItem('jobagent.session'); } } catch { /* privat */ }
 // ---------- Darstellung (Thema) ----------
 const THEMES = [
   { id: 'auto',    name: 'Automatisch', bg: 'linear-gradient(135deg,#0d0f15 50%,#eef1f6 50%)' },
@@ -2144,7 +2142,9 @@ function applyTheme(choice) {
   const id = choice === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'hell' : 'dunkel') : choice;
   document.documentElement.dataset.theme = id;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = THEMES.find(x => x.id === id).meta;
+  const base = THEMES.find(x => x.id === id).meta;
+  if (meta) meta.content = base;
+  try { localStorage.setItem('app.bg', base); } catch { /* privat */ }   // Startseite lädt in derselben Farbe
   const pop = $id('theme-pop');
   if (!pop.querySelector('button')) pop.innerHTML = THEMES.map(x => `<button type="button" data-theme-choice="${x.id}">
     <span class="theme-swatch" style="${x.ac ? `--sw-bg:${x.bg};--sw-ac:${x.ac}` : `background:${x.bg}`}"></span>${x.name}</button>`).join('');
@@ -2188,13 +2188,13 @@ async function apiCall(path, { method = 'GET', body, auth = true } = {}) {
   return j;
 }
 
-// Anmeldekarte: 'none' = Hinweis auf den Bot, 'link' = Anmeldelink geöffnet, 'offline' = Prüfung nicht möglich
+// Anmeldekarte, wenn die Sitzung während der Nutzung endet (Anmelden selbst: public/index.html). 'offline' = Prüfung nicht möglich
 function showLogin(mode) {
   $id('login-card').hidden = false;
   $id('login-text').textContent = { none: 'Diese Seite ist privat. Zugang nur mit persönlichem Link.',
-    link: 'Tippe auf „Anmelden“, um fortzufahren.', check: 'Anmeldung wird geprüft …',
+    check: 'Anmeldung wird geprüft …',
     offline: 'Die Anmeldung konnte gerade nicht geprüft werden. Du bleibst angemeldet, bitte versuche es gleich noch einmal.' }[mode];
-  $id('btn-login').hidden = mode !== 'link'; $id('btn-login-retry').hidden = mode !== 'offline';
+  $id('btn-login-retry').hidden = mode !== 'offline';
 }
 
 function renderAccount() {
@@ -2357,22 +2357,6 @@ async function onAutoListClick(e) {
 }
 
 async function initAccount() {
-  const params = new URLSearchParams(location.search);
-  const token = params.get('login');
-  if (token) {
-    $id('btn-login').addEventListener('click', async () => {
-      $id('btn-login').disabled = true;
-      try {
-        const j = await apiCall('/api/auth?action=login', { method: 'POST', body: { token }, auth: false });
-        sessionStore.set(j.session); account = j.user;
-        history.replaceState(null, '', location.pathname);   // Link aus der Adresszeile entfernen
-        renderAccount(); loadAutoSearches(); loadFunde(); syncHome();
-      } catch (e) {
-        $id('login-msg').textContent = e.message; $id('login-msg').className = 'form-msg error';
-        $id('btn-login').disabled = false;
-      }
-    });
-  }
   if (sessionStore.get()) {
     showLogin('check');
     let offline = false;
@@ -2380,7 +2364,6 @@ async function initAccount() {
     renderAccount();
     if (account) { loadAutoSearches(); loadFunde(); syncHome(); } else if (offline) showLogin('offline');
   } else showLogin('none');
-  if (token) showLogin('link');
 }
 
 applyTheme(themeChoice());
@@ -2393,6 +2376,7 @@ $id('btn-logout').addEventListener('click', async () => {
   try { await apiCall('/api/auth?action=logout', { method: 'POST' }); } catch { /* lokal trotzdem abmelden */ }
   try { localStorage.removeItem(HOME_KEY); } catch { /* privat */ }   // Adresse bleibt nur im Konto
   sessionStore.clear(); account = null; autoSearches = []; funde = []; renderAccount();
+  location.reload();   // zurück zur öffentlichen Startseite
 });
 $id('btn-login-retry').addEventListener('click', () => location.reload());
 $id('btn-save-auto').addEventListener('click', openSavePanel);

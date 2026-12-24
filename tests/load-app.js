@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const INDEX = path.join(__dirname, '..', 'index.html');
+const INDEX = path.join(__dirname, '..', 'app', 'index.html');
 
 function stubElement() {
   const el = {

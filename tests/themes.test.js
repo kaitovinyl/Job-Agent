@@ -10,7 +10,7 @@ const path = require('path');
 let chromium = null;
 try { ({ chromium } = require('playwright')); } catch { /* nicht installiert */ }
 const skip = chromium ? false : 'Playwright nicht installiert';
-const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const HTML = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'), 'utf8');
 const FILTERS_JS = fs.readFileSync(path.join(__dirname, '..', 'filters.js'));
 const THEMES = ['dunkel', 'bernstein', 'hell', 'papier'];
 
@@ -58,7 +58,7 @@ async function page(t, colorScheme = 'dark') {
   const p = await ctx.newPage();
   // angemeldet (sonst ist nur die Anmeldekarte zu sehen), ohne Suchen und Funde
   await p.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"user":{"uid":"1","name":"Kai"},"searches":[],"max":3,"funde":[],"home":null}' }));
-  await p.addInitScript(() => { try { localStorage.setItem('jobagent.session', 's'.repeat(64)); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('app.session', 's'.repeat(64)); } catch {} });
   await p.route('**/fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   t.after(async () => { await browser.close(); srv.close(); });
   await p.goto(`http://localhost:${srv.address().port}/`);

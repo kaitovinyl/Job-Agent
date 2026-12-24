@@ -53,13 +53,13 @@ async function denied(req, res) {
   return res.status(401).json({ error: 'Nicht angemeldet.' });
 }
 // Angemeldete Person oder null – dann ist die Antwort (401/503) schon gesendet
-async function requireUser(req, res) {
+async function requireUser(req, res, { quiet = false } = {}) {
   let user;
   try { user = await accounts(getRedis()).sessionUser(bearer(req)); } catch {
     res.status(503).json({ error: 'Anmeldung derzeit nicht prüfbar (Speicher nicht erreichbar).' });
     return null;
   }
-  if (!user) { await denied(req, res); return null; }
+  if (!user) { if (quiet) res.status(401).json({ error: 'Nicht angemeldet.' }); else await denied(req, res); return null; }
   return user;
 }
 

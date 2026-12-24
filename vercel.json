@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": { "api/app.js": { "includeFiles": "{app/index.html,filters.js}" } },
   "crons": [
     { "path": "/api/notify", "schedule": "0 5 * * 1-5" },
     { "path": "/api/notify", "schedule": "0 15 * * 1-6" }

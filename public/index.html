@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Privat</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; padding: 48px 20px; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+button { font: inherit; padding: 12px 28px; margin-top: 12px; border: 1px solid; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<p id="t" aria-live="polite"></p>
+<button id="b" type="button" hidden></button>
+<script>
+(function () {
+  var t = document.getElementById('t'), b = document.getElementById('b'), KEY = 'app.session';
+  var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, all: function () { try { return Object.keys(localStorage); } catch (e) { return []; } } };
+  var bg = store.get('app.bg');
+  if (/^#[0-9a-f]{6}$/i.test(bg || '')) { document.body.style.background = bg; document.documentElement.style.colorScheme = parseInt(bg.slice(3, 5), 16) < 128 ? 'dark' : 'light'; }
+  function show(text, label, action) { t.textContent = text; b.hidden = !label; b.textContent = label || ''; b.disabled = false; b.onclick = action || null; }
+  function locked() { show('Diese Seite ist privat. Zugang nur mit persönlichem Link.'); }
+  function open(session) {
+    var slow = setTimeout(function () { show('Wird geladen …'); }, 1500);
+    fetch('/api/app', { headers: { Authorization: 'Bearer ' + session }, cache: 'no-store' }).then(function (r) {
+      if (r.status === 401) { clearTimeout(slow); store.all().forEach(function (k) { if (/\.session$/.test(k)) localStorage.removeItem(k); }); return locked(); }
+      if (!r.ok) throw 0;
+      return r.text().then(function (html) { clearTimeout(slow); document.open(); document.write(html); document.close(); });
+    }).catch(function () { clearTimeout(slow); show('Gerade nicht erreichbar. Du bleibst angemeldet.', 'Erneut versuchen', function () { location.reload(); }); });
+  }
+  var token = new URLSearchParams(location.search).get('login');
+  if (token) return show('Tippe auf „Anmelden“, um fortzufahren.', 'Anmelden', function () {   // nie automatisch: Link-Vorschauen würden ihn verbrauchen
+    b.disabled = true;
+    fetch('/api/auth?action=login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token }) })
+      .then(function (r) { return r.json().then(function (j) {
+        if (!r.ok || !j.session) return show(j.error || 'Anmeldung nicht möglich.');
+        try { localStorage.setItem(KEY, j.session); } catch (e) { return show('Der Browser erlaubt kein Speichern (privater Modus?).'); }
+        history.replaceState(null, '', location.pathname); show(''); open(j.session);
+      }); }).catch(function () { show('Gerade nicht erreichbar. Bitte noch einmal antippen.', 'Anmelden', b.onclick); });
+  });
+  var key = store.all().find(function (k) { return /\.session$/.test(k); }), s = key && store.get(key);
+  if (s) open(s); else locked();
+})();
+</script>
+</body>
+</html>

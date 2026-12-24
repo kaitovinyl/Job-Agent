@@ -40,9 +40,8 @@ const site = (async () => {
   try {
     const r = await fetch(`${BASE}/`, { redirect: 'manual' });
     if (r.status !== 200) return `NICHT TESTBAR: HTTP ${r.status} (Vercel-Login oder Seite fehlt)`;
-    // nur das Haupt-Skript vergleichen: Vercel fügt in Vorschauen eigenen Code in die Seite ein
-    const main = h => [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(x => x.includes('function renderResults'));
-    return main(await r.text()) === main(require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8')) ? false : 'NICHT TESTBAR: Vorschau zeigt noch einen anderen Stand (erst nach dem Hochladen prüfbar)';
+    // Vercel hängt in Vorschauen eigenen Code an die Seite an, deshalb nur den Anfang vergleichen
+    return (await r.text()).startsWith(require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'), 'utf8').trimEnd()) ? false : 'NICHT TESTBAR: Vorschau zeigt noch einen anderen Stand (erst nach dem Hochladen prüfbar)';
   } catch (e) { return `NICHT TESTBAR: Verbindung fehlgeschlagen (${e.cause?.code || e.message})`; }
 })();
 
@@ -168,6 +167,10 @@ test('[live] Zugang: Suche, Anzeigentext und Anfahrt auf der Seite ohne Anmeldun
   const skip = await site; if (skip) return t.skip(skip);
   for (const p of ['/api/ba-jobs?was=x', '/api/ba-detail?ref=X-1', '/api/anfahrt?q=Turmstr']) assert.equal(await st(p), 401, p);
   assert.equal(await st('/api/jobs?was=x'), 404);
+  // Programmcode: nur die kleine Startseite ist öffentlich
+  assert.equal(await st('/api/app'), 401);
+  for (const p of ['/app/index.html', '/app', '/filters.js', '/api/_lib/guard.js', '/BACKLOG.md', '/tests/run.js', '/vercel.json', '/public/index.html']) assert.equal(await st(p), 404, p);
+  assert.doesNotMatch(await (await fetch(`${BASE}/`)).text(), /job.?agent|arbeitsagentur|telegram|osrm|filters|renderResults/i);
 });
 
 test('[live] Anzeigentext: /api/ba-detail liefert Text + Kennzeichen zu einer echten Stelle; ungültige Nummer 400', async t => {

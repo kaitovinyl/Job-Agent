@@ -12,7 +12,7 @@ let chromium = null;
 try { ({ chromium } = require('playwright')); } catch { /* nicht installiert */ }
 const skip = chromium ? false : 'Playwright nicht installiert';
 
-const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'));
+const HTML = fs.readFileSync(path.join(__dirname, '..', 'app', 'index.html'));
 const FILTERS_JS = fs.readFileSync(path.join(__dirname, '..', 'filters.js'));
 const TOGGLE = k => `[data-toggle="${k}"] .toggle-switch`;
 
@@ -57,7 +57,7 @@ async function session(t, opts = {}) {
   await page.route('**/api/searches*', j({ searches: [], max: 3 }));
   await page.route('**/api/funde*', j({ funde: [] }));
   await page.route('**/api/anfahrt*', j({ home: null }));
-  await page.addInitScript(() => { try { localStorage.setItem('jobagent.session', 's'.repeat(64)); } catch {} });
+  await page.addInitScript(() => { try { localStorage.setItem('app.session', 's'.repeat(64)); } catch {} });
   t.after(async () => { await browser.close(); srv.close(); });
   // Filterbereich offen (Standard ist zu); eigene Tests prüfen das Zuklappen
   if (!s.filterClosed) await page.addInitScript(() => { try { localStorage.setItem('jobagent.filterOpen', '1'); } catch {} });
